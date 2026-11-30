@@ -1,6 +1,6 @@
 import { normalizarTexto } from '../../utils/texto.js';
 import { interpretarIngrediente } from './interpretarIngrediente.js';
-import { descreverMedida } from './medidas.js';
+import { descreverMedida, UNIDADE_A_GOSTO } from './medidas.js';
 import { agruparPorGrupo } from './receita.js';
 
 /**
@@ -190,7 +190,9 @@ const cabecalhoDoGrupo = (grupo, indice) => {
 const iniciarEmMinuscula = (texto) => texto.charAt(0).toLowerCase() + texto.slice(1);
 
 const linhaDeIngrediente = ({ nome, quantidade, unidade }) =>
-  `- ${descreverMedida(quantidade, unidade)}${unidade === 'un' ? '' : ' de'} ${iniciarEmMinuscula(nome)}`;
+  unidade === UNIDADE_A_GOSTO
+    ? `- ${nome} a gosto`
+    : `- ${descreverMedida(quantidade, unidade)}${unidade === 'un' ? '' : ' de'} ${iniciarEmMinuscula(nome)}`;
 
 /** Preparo no formato de texto: "## Grupo" e passos numerados (a numeração reinicia em cada grupo). */
 export function preparoParaTexto(preparo) {
@@ -227,7 +229,9 @@ export const MODELO_DE_RECEITAS = `// MODELO DE RECEITAS — Lista de Compras
 // - Cada receita começa com "Receita:". Para ter várias no mesmo arquivo, separe-as com uma linha ---
 // - Ingredientes: uma linha por ingrediente, "- quantidade unidade de nome".
 // - Unidades: g, kg, ml, L, un, xícara, colher de sopa, colher de chá, pitada.
-// - Frações valem: 1/2, 1 1/3, ½. "Sal a gosto" vira pitada e não vai para a lista de compras.
+// - Frações valem: 1/2, 1 1/3, ½.
+// - Tempero sem medida: escreva "- Sal a gosto" (ou só "- Salsinha"). Ele vai para a lista de compras
+//   como 1 item, e você marca "Já tenho" se já tiver em casa. Não coloque ingredientes só nas Anotações.
 // - Para dividir a receita em partes (ex.: Caramelo e Pudim), escreva "## Nome" antes dos ingredientes
 //   e antes dos passos daquela parte.
 // - Preparo: um passo por linha, numerado. Anotações: texto livre.

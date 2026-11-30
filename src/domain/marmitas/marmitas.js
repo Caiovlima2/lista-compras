@@ -1,6 +1,7 @@
 import { gerarId } from '../../utils/id.js';
 import { arredondar } from '../../utils/numero.js';
 import { medidaParaItem } from '../medida.js';
+import { normalizarTexto } from '../../utils/texto.js';
 import { chaveDoIngrediente, FAMILIAS } from '../receitas/compras.js';
 import { converterParaCompra } from '../receitas/medidas.js';
 
@@ -63,6 +64,8 @@ export const ajustarIngredienteDoPlano = (plano, chave, parcial) => ({
 
 /* ---------- Ingredientes consolidados ---------- */
 
+const FAMILIA_SEM_MEDIDA = 'tempero';
+
 const passoDe = (unidade) => (unidade === 'un' ? 1 : 50);
 
 /**
@@ -79,21 +82,24 @@ export function consolidarIngredientes(plano, receitas) {
     const fator = porcoesDaEntrada(plano, entrada) / receita.porcoes;
 
     receita.ingredientes.forEach((ingrediente) => {
-      // Medidas de cozinha viram g/ml antes de somar; a pitada não entra na lista.
+      // Medidas de cozinha viram g/ml antes de somar. Tempero sem medida ("a gosto") conta 1, nunca soma.
       const compra = converterParaCompra({ ...ingrediente, quantidade: ingrediente.quantidade * fator });
-      if (!compra) return;
 
       const { nome } = ingrediente;
       const { fator: paraBase, base } = FAMILIAS[compra.unidade];
-      const chave = chaveDoIngrediente(nome, compra.unidade);
-      const atual = linhas.get(chave) ?? { chave, nome, unidade: base, total: 0, fontes: [] };
-      atual.total += compra.quantidade * paraBase;
+      const chave = compra.semMedida ? `${normalizarTexto(nome)}|${FAMILIA_SEM_MEDIDA}` : chaveDoIngrediente(nome, compra.unidade);
+      const atual = linhas.get(chave) ?? { chave, nome, unidade: base, total: 0, fontes: [], semMedida: compra.semMedida };
+      atual.total = compra.semMedida ? 1 : atual.total + compra.quantidade * paraBase;
       if (!atual.fontes.includes(receita.nome)) atual.fontes.push(receita.nome);
       linhas.set(chave, atual);
     });
   });
 
-  return [...linhas.values()].map(({ chave, nome, unidade, total, fontes }) => {
+  // "Sal a gosto" some quando o mesmo ingrediente já vem com quantidade em outra receita.
+  const nomesComMedida = new Set([...linhas.values()].filter(({ semMedida }) => !semMedida).map(({ nome }) => normalizarTexto(nome)));
+  const consolidadas = [...linhas.values()].filter(({ semMedida, nome }) => !semMedida || !nomesComMedida.has(normalizarTexto(nome)));
+
+  return consolidadas.map(({ chave, nome, unidade, total, fontes }) => {
     const calculada = Math.ceil(arredondar(total, 6));
     const ajuste = plano.ajustes[chave];
     return { chave, nome, unidade, fontes, calculada, quantidade: ajuste?.quantidade ?? calculada, emCasa: Boolean(ajuste?.emCasa), passo: passoDe(unidade) };

@@ -1,5 +1,5 @@
 import { criarElemento, icone } from '../../utils/dom.js';
-import { converterParaCompra, descreverCompra, descreverMedida } from '../../domain/receitas/medidas.js';
+import { descreverCompra, descreverMedida } from '../../domain/receitas/medidas.js';
 import { agruparPorGrupo, escalarIngredientes, listarItensDaReceita } from '../../domain/receitas/receita.js';
 import { criarStepper } from '../stepper.js';
 
@@ -96,19 +96,17 @@ export function criarDetalheReceita({ receita, acoes }) {
       escalados.forEach((ingrediente) => {
         const { linha, quantidade: texto, botao } = linhas.get(ingrediente.id);
         const tenho = Boolean(emCasa[ingrediente.id]);
-        const foraDaLista = converterParaCompra(ingrediente) === null;
         const medida = descreverMedida(ingrediente.quantidade, ingrediente.unidade);
         const compra = descreverCompra(ingrediente);
 
         texto.textContent = compra ? `${medida} · ${compra}` : medida;
         linha.classList.toggle('opacity-60', tenho);
-        botao.hidden = foraDaLista;
         botao.className = `btn min-h-10 shrink-0 px-3 ${tenho ? 'btn-primary' : 'btn-tonal'}`;
         botao.setAttribute('aria-pressed', String(tenho));
         botao.replaceChildren(icone(tenho ? 'check_circle' : 'inventory_2'), 'Já tenho');
       });
 
-      const emCasaTotal = escalados.filter((ingrediente) => emCasa[ingrediente.id] && converterParaCompra(ingrediente) !== null).length;
+      const emCasaTotal = escalados.filter((ingrediente) => emCasa[ingrediente.id]).length;
       resumo.textContent = `${listarItensDaReceita(escalados, emCasa).length} a comprar · ${emCasaTotal} em casa`;
       return escalados;
     },

@@ -1,7 +1,7 @@
 import { criarElemento, icone } from '../../utils/dom.js';
 import { UNIDADE_PADRAO } from '../../utils/calculos.js';
 import { lerNumero } from '../../utils/numero.js';
-import { descreverCompra, rotuloCurtoDaUnidade, UNIDADES_RECEITA } from '../../domain/receitas/medidas.js';
+import { descreverCompra, rotuloCurtoDaUnidade, UNIDADE_A_GOSTO, UNIDADES_RECEITA } from '../../domain/receitas/medidas.js';
 import { listarPendencias } from '../../domain/receitas/receita.js';
 import { preparoParaTexto, textoParaPreparo } from '../../domain/receitas/formatoTexto.js';
 import { gerarId } from '../../utils/id.js';
@@ -69,13 +69,12 @@ export function criarEditorReceita({ receita, barra, acoes }) {
     porcoes: stepperPorcoes.ler(),
     preparo: textoParaPreparo(campoPreparo.value),
     anotacoes: campoAnotacoes.value,
-    ingredientes: linhas.map(({ id, campoIngrediente, campoQuantidade, unidades, campoGrupo }) => ({
-      id,
-      nome: campoIngrediente.value,
-      quantidade: lerNumero(campoQuantidade.value),
-      unidade: lerChip(unidades) || UNIDADE_PADRAO,
-      grupo: campoGrupo.value,
-    })),
+    ingredientes: linhas.map(({ id, campoIngrediente, campoQuantidade, unidades, campoGrupo }) => {
+      const unidade = lerChip(unidades) || UNIDADE_PADRAO;
+      // "A gosto" não tem quantidade; o 1 é só um valor de reserva.
+      const quantidade = unidade === UNIDADE_A_GOSTO ? 1 : lerNumero(campoQuantidade.value);
+      return { id, nome: campoIngrediente.value, quantidade, unidade, grupo: campoGrupo.value };
+    }),
   });
 
   /** Sugere os grupos já digitados; só mexe nas opções quando a lista muda, para não atrapalhar a digitação. */
@@ -93,7 +92,9 @@ export function criarEditorReceita({ receita, barra, acoes }) {
     const pendencias = listarPendencias(dados);
     atualizarSugestoes(dados);
     dados.ingredientes.forEach((ingrediente, indice) => {
-      linhas[indice].dicaDeCompra.textContent = ingrediente.quantidade > 0 ? descreverCompra(ingrediente) : '';
+      const aGosto = ingrediente.unidade === UNIDADE_A_GOSTO;
+      linhas[indice].campoQuantidade.disabled = aGosto;
+      linhas[indice].dicaDeCompra.textContent = aGosto || ingrediente.quantidade > 0 ? descreverCompra(ingrediente) : '';
     });
     barra.style.display = '';
     barra.replaceChildren(
