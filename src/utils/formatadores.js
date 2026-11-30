@@ -60,6 +60,31 @@ export function formatarMedida(valor, unidade) {
   return `${numero.format(valor)} ${unidade}`;
 }
 
+const FRACOES = [
+  [1 / 8, '⅛'],
+  [1 / 4, '¼'],
+  [1 / 3, '⅓'],
+  [3 / 8, '⅜'],
+  [1 / 2, '½'],
+  [5 / 8, '⅝'],
+  [2 / 3, '⅔'],
+  [3 / 4, '¾'],
+  [7 / 8, '⅞'],
+];
+const TOLERANCIA_FRACAO = 0.012;
+
+/** 1.5 -> "1 ½"; 0.3333 -> "⅓"; 2 -> "2"; valores sem fração conhecida usam vírgula (0,35 -> "0,35"). */
+export function formatarFracao(valor) {
+  const inteiro = Math.floor(valor);
+  const resto = valor - inteiro;
+  if (resto < TOLERANCIA_FRACAO) return numero.format(inteiro);
+  if (1 - resto < TOLERANCIA_FRACAO) return numero.format(inteiro + 1);
+
+  const fracao = FRACOES.find(([referencia]) => Math.abs(referencia - resto) < TOLERANCIA_FRACAO);
+  if (!fracao) return numero.format(valor);
+  return inteiro > 0 ? `${inteiro} ${fracao[1]}` : fracao[1];
+}
+
 /** Recebe "2026-11-14" (campo de data) e devolve "sáb., 14/11". */
 export const formatarDataEvento = (ymd) =>
   new Date(`${ymd}T12:00:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' });

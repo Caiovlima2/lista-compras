@@ -1,7 +1,8 @@
 import { gerarId } from '../../utils/id.js';
 import { arredondar } from '../../utils/numero.js';
-import { normalizarTexto } from '../../utils/texto.js';
 import { medidaParaItem } from '../medida.js';
+import { chaveDoIngrediente, FAMILIAS } from '../receitas/compras.js';
+import { converterParaCompra } from '../receitas/medidas.js';
 
 export const TIPO_MARMITAS = 'marmitas';
 
@@ -62,15 +63,6 @@ export const ajustarIngredienteDoPlano = (plano, chave, parcial) => ({
 
 /* ---------- Ingredientes consolidados ---------- */
 
-// Cada unidade pertence a uma família; dentro dela, tudo é somado na unidade base (g, ml ou un).
-const FAMILIAS = {
-  g: { familia: 'massa', fator: 1, base: 'g' },
-  kg: { familia: 'massa', fator: 1000, base: 'g' },
-  ml: { familia: 'volume', fator: 1, base: 'ml' },
-  L: { familia: 'volume', fator: 1000, base: 'ml' },
-  un: { familia: 'unidade', fator: 1, base: 'un' },
-};
-
 const passoDe = (unidade) => (unidade === 'un' ? 1 : 50);
 
 /**
@@ -86,11 +78,16 @@ export function consolidarIngredientes(plano, receitas) {
     if (!receita) return;
     const fator = porcoesDaEntrada(plano, entrada) / receita.porcoes;
 
-    receita.ingredientes.forEach(({ nome, quantidade, unidade }) => {
-      const { familia, fator: paraBase, base } = FAMILIAS[unidade];
-      const chave = `${normalizarTexto(nome)}|${familia}`;
+    receita.ingredientes.forEach((ingrediente) => {
+      // Medidas de cozinha viram g/ml antes de somar; a pitada não entra na lista.
+      const compra = converterParaCompra({ ...ingrediente, quantidade: ingrediente.quantidade * fator });
+      if (!compra) return;
+
+      const { nome } = ingrediente;
+      const { fator: paraBase, base } = FAMILIAS[compra.unidade];
+      const chave = chaveDoIngrediente(nome, compra.unidade);
       const atual = linhas.get(chave) ?? { chave, nome, unidade: base, total: 0, fontes: [] };
-      atual.total += quantidade * fator * paraBase;
+      atual.total += compra.quantidade * paraBase;
       if (!atual.fontes.includes(receita.nome)) atual.fontes.push(receita.nome);
       linhas.set(chave, atual);
     });

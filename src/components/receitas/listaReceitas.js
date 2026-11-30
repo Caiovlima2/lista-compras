@@ -31,13 +31,26 @@ function criarCartao(receita, aoAbrir) {
  * Tela inicial da aba Receitas: busca, botão de nova receita e a lista.
  * A estrutura é montada uma vez, para a busca manter o foco enquanto se digita.
  */
-export function criarListaReceitas({ aoCriar, aoAbrir }) {
+export function criarListaReceitas({ aoCriar, aoAbrir, aoBaixarModelo, aoImportar, aoExportar }) {
   let receitas = [];
 
   const campoBusca = criarElemento('input', { classe: 'campo', atributos: { type: 'search', placeholder: 'Buscar receita ou ingrediente...', 'aria-label': 'Buscar receita', enterkeyhint: 'search' } });
   const lista = criarElemento('ul', { classe: 'space-y-3' });
   const vazio = criarElemento('div', { classe: 'card space-y-2 p-8 text-center' });
   const contador = criarElemento('span', { classe: 'text-body-sm text-on-surface-variant' });
+  const botaoExportar = criarElemento('button', { classe: 'btn btn-tonal min-h-10 px-4', atributos: { type: 'button' }, aoClicar: aoExportar }, icone('download'), 'Exportar minhas receitas');
+  const arquivos = criarElemento(
+    'section',
+    { classe: 'card space-y-3 p-4' },
+    criarElemento('div', {}, criarElemento('h3', { classe: 'text-label-lg', texto: 'Receitas em arquivo' }), criarElemento('p', { classe: 'text-body-sm text-on-surface-variant', texto: 'Baixe o modelo, preencha e importe. Também dá para colar o texto de uma receita.' })),
+    criarElemento(
+      'div',
+      { classe: 'flex flex-wrap gap-2' },
+      criarElemento('button', { classe: 'btn btn-tonal min-h-10 px-4', atributos: { type: 'button' }, aoClicar: aoBaixarModelo }, icone('description'), 'Baixar modelo'),
+      criarElemento('button', { classe: 'btn btn-tonal min-h-10 px-4', atributos: { type: 'button' }, aoClicar: aoImportar }, icone('upload_file'), 'Importar'),
+      botaoExportar,
+    ),
+  );
 
   function desenhar() {
     const busca = normalizarTexto(campoBusca.value);
@@ -45,6 +58,7 @@ export function criarListaReceitas({ aoCriar, aoAbrir }) {
       ? receitas.filter((receita) => [receita.nome, ...receita.ingredientes.map((ingrediente) => ingrediente.nome)].some((texto) => normalizarTexto(texto).includes(busca)))
       : receitas;
 
+    botaoExportar.disabled = receitas.length === 0;
     contador.textContent = receitas.length > 0 ? `${receitas.length} ${receitas.length === 1 ? 'salva' : 'salvas'}` : '';
     campoBusca.classList.toggle('hidden', receitas.length === 0);
     lista.replaceChildren(...visiveis.map((receita) => criarCartao(receita, aoAbrir)));
@@ -74,6 +88,7 @@ export function criarListaReceitas({ aoCriar, aoAbrir }) {
     campoBusca,
     lista,
     vazio,
+    arquivos,
   );
 
   return {

@@ -1,25 +1,30 @@
 import { criarElemento, icone } from '../../utils/dom.js';
-import { UNIDADES, UNIDADE_PADRAO } from '../../utils/calculos.js';
+import { UNIDADE_PADRAO } from '../../utils/calculos.js';
 import { lerNumero } from '../../utils/numero.js';
+import { descreverCompra, rotuloCurtoDaUnidade, UNIDADES_RECEITA } from '../../domain/receitas/medidas.js';
 import { listarPendencias } from '../../domain/receitas/receita.js';
+import { preparoParaTexto, textoParaPreparo } from '../../domain/receitas/formatoTexto.js';
 import { gerarId } from '../../utils/id.js';
 import { criarStepper } from '../stepper.js';
 import { lerChip, renderizarChips } from '../seletorChips.js';
 
-const OPCOES_UNIDADE = UNIDADES.map((unidade) => ({ valor: unidade, rotulo: unidade }));
+const OPCOES_UNIDADE = UNIDADES_RECEITA.map((unidade) => ({ valor: unidade, rotulo: rotuloCurtoDaUnidade(unidade) }));
+const ID_SUGESTOES_DE_GRUPO = 'receita-grupos';
 
 /**
  * Formulário de receita (nova ou existente). Os dados ficam nos campos até apertar "Salvar";
  * "Cancelar" descarta tudo. A barra fixa mostra as pendências e o botão de salvar.
  */
 export function criarEditorReceita({ receita, barra, acoes }) {
-  /* ---------- Nome, porções e anotações ---------- */
+  /* ---------- Nome, porções, preparo e anotações ---------- */
   const campoNome = criarElemento('input', { classe: 'campo', atributos: { id: 'receita-nome', type: 'text', placeholder: 'Ex.: Frango com legumes', enterkeyhint: 'next', value: receita?.nome ?? '' } });
   const stepperPorcoes = criarStepper({ valor: receita?.porcoes ?? 4, minimo: 1, rotulo: 'Porções' });
-  const campoAnotacoes = criarElemento('textarea', { classe: 'campo min-h-24 py-2', atributos: { id: 'receita-anotacoes', rows: 4, placeholder: 'Modo de preparo, dicas, tempo de forno... (opcional)' }, texto: receita?.anotacoes ?? '' });
+  const campoPreparo = criarElemento('textarea', { classe: 'campo min-h-40 py-2', atributos: { id: 'receita-preparo', rows: 8, placeholder: '1. Primeiro passo\n2. Segundo passo\n\nPara dividir em partes, escreva ## Nome antes dos passos (ex.: ## Caramelo)' }, texto: receita ? preparoParaTexto(receita.preparo) : '' });
+  const campoAnotacoes = criarElemento('textarea', { classe: 'campo min-h-24 py-2', atributos: { id: 'receita-anotacoes', rows: 3, placeholder: 'Dicas, variações, quanto tempo dura... (opcional)' }, texto: receita?.anotacoes ?? '' });
 
   /* ---------- Ingredientes ---------- */
   const listaIngredientes = criarElemento('ul', { classe: 'space-y-3' });
+  const sugestoesDeGrupo = criarElemento('datalist', { atributos: { id: ID_SUGESTOES_DE_GRUPO } });
   const linhas = [];
   let sequencia = 0;
 
@@ -27,11 +32,13 @@ export function criarEditorReceita({ receita, barra, acoes }) {
     sequencia += 1;
     const numero = sequencia;
     const campoIngrediente = criarElemento('input', { classe: 'campo', atributos: { type: 'text', placeholder: 'Nome do ingrediente', 'aria-label': `Nome do ingrediente ${numero}`, enterkeyhint: 'next', value: ingrediente.nome ?? '' } });
-    const campoQuantidade = criarElemento('input', { classe: 'campo max-w-32', atributos: { inputmode: 'decimal', placeholder: 'Qtd', 'aria-label': `Quantidade do ingrediente ${numero}`, value: ingrediente.quantidade ? String(ingrediente.quantidade).replace('.', ',') : '' } });
+    const campoQuantidade = criarElemento('input', { classe: 'campo max-w-32', atributos: { inputmode: 'decimal', placeholder: 'Qtd', 'aria-label': `Quantidade do ingrediente ${numero}`, value: ingrediente.quantidade ? String(Math.round(ingrediente.quantidade * 1000) / 1000).replace('.', ',') : '' } });
     const unidades = criarElemento('div', { classe: 'flex flex-wrap gap-2' });
     renderizarChips(unidades, { nome: `unidade-${numero}`, opcoes: OPCOES_UNIDADE, valor: ingrediente.unidade ?? UNIDADE_PADRAO });
+    const dicaDeCompra = criarElemento('p', { classe: 'text-body-sm text-on-surface-variant' });
+    const campoGrupo = criarElemento('input', { classe: 'campo', atributos: { type: 'text', list: ID_SUGESTOES_DE_GRUPO, placeholder: 'Parte da receita (opcional) — ex.: Caramelo', 'aria-label': `Parte da receita do ingrediente ${numero}`, enterkeyhint: 'next', value: ingrediente.grupo ?? '' } });
 
-    const linha = { id: ingrediente.id ?? gerarId(), campoIngrediente, campoQuantidade, unidades };
+    const linha = { id: ingrediente.id ?? gerarId(), campoIngrediente, campoQuantidade, unidades, campoGrupo, dicaDeCompra };
     const elemento = criarElemento(
       'li',
       { classe: 'card space-y-3 p-3' },
@@ -47,6 +54,8 @@ export function criarEditorReceita({ receita, barra, acoes }) {
       ),
       campoIngrediente,
       criarElemento('div', { classe: 'flex flex-wrap items-center gap-3' }, campoQuantidade, unidades),
+      dicaDeCompra,
+      campoGrupo,
     );
     linha.elemento = elemento;
     linhas.push(linha);
@@ -58,18 +67,34 @@ export function criarEditorReceita({ receita, barra, acoes }) {
   const lerDados = () => ({
     nome: campoNome.value,
     porcoes: stepperPorcoes.ler(),
+    preparo: textoParaPreparo(campoPreparo.value),
     anotacoes: campoAnotacoes.value,
-    ingredientes: linhas.map(({ id, campoIngrediente, campoQuantidade, unidades }) => ({
+    ingredientes: linhas.map(({ id, campoIngrediente, campoQuantidade, unidades, campoGrupo }) => ({
       id,
       nome: campoIngrediente.value,
       quantidade: lerNumero(campoQuantidade.value),
       unidade: lerChip(unidades) || UNIDADE_PADRAO,
+      grupo: campoGrupo.value,
     })),
   });
+
+  /** Sugere os grupos já digitados; só mexe nas opções quando a lista muda, para não atrapalhar a digitação. */
+  let sugestoesAtuais = '';
+  function atualizarSugestoes(dados) {
+    const grupos = [...new Set(dados.ingredientes.map(({ grupo }) => grupo.trim()).filter(Boolean))];
+    const chave = grupos.join('|');
+    if (chave === sugestoesAtuais) return;
+    sugestoesAtuais = chave;
+    sugestoesDeGrupo.replaceChildren(...grupos.map((grupo) => criarElemento('option', { atributos: { value: grupo } })));
+  }
 
   function atualizarBarra() {
     const dados = lerDados();
     const pendencias = listarPendencias(dados);
+    atualizarSugestoes(dados);
+    dados.ingredientes.forEach((ingrediente, indice) => {
+      linhas[indice].dicaDeCompra.textContent = ingrediente.quantidade > 0 ? descreverCompra(ingrediente) : '';
+    });
     barra.style.display = '';
     barra.replaceChildren(
       criarElemento(
@@ -105,10 +130,12 @@ export function criarEditorReceita({ receita, barra, acoes }) {
     criarElemento(
       'section',
       { classe: 'space-y-3' },
-      criarElemento('div', {}, criarElemento('h3', { classe: 'text-headline-sm', texto: 'Ingredientes' }), criarElemento('p', { classe: 'text-body-sm text-on-surface-variant', texto: 'Informe a quantidade e escolha a unidade' })),
+      criarElemento('div', {}, criarElemento('h3', { classe: 'text-headline-sm', texto: 'Ingredientes' }), criarElemento('p', { classe: 'text-body-sm text-on-surface-variant', texto: 'Informe a quantidade e escolha a unidade. Xícara e colher viram g/ml na lista de compras.' })),
       listaIngredientes,
+      sugestoesDeGrupo,
       criarElemento('button', { classe: 'btn btn-tonal w-full', atributos: { type: 'button' }, aoClicar: adicionarOutra }, icone('add_circle'), 'Adicionar ingrediente'),
     ),
+    criarElemento('section', { classe: 'space-y-1' }, criarElemento('label', { classe: 'rotulo', texto: 'Modo de preparo', atributos: { for: 'receita-preparo' } }), campoPreparo),
     criarElemento('section', {}, criarElemento('label', { classe: 'rotulo', texto: 'Anotações', atributos: { for: 'receita-anotacoes' } }), campoAnotacoes),
   );
 

@@ -1,7 +1,22 @@
 import { criarElemento, icone } from '../../utils/dom.js';
-import { formatarMedida } from '../../utils/formatadores.js';
-import { escalarIngredientes } from '../../domain/receitas/receita.js';
+import { converterParaCompra, descreverCompra, descreverMedida } from '../../domain/receitas/medidas.js';
+import { agruparPorGrupo, escalarIngredientes, listarItensDaReceita } from '../../domain/receitas/receita.js';
 import { criarStepper } from '../stepper.js';
+
+const tituloDoGrupo = (grupo) => criarElemento('h4', { classe: 'text-label-lg text-primary', texto: grupo });
+
+/** Passos de preparo: um cartão, com subtítulo por parte da receita quando houver. */
+function criarBlocoPreparo(preparo) {
+  const partes = preparo.map(({ grupo, passos }) =>
+    criarElemento(
+      'div',
+      { classe: 'space-y-2' },
+      grupo ? tituloDoGrupo(grupo) : null,
+      criarElemento('ol', { classe: 'list-decimal space-y-2 pl-5 text-body-md' }, ...passos.map((passo) => criarElemento('li', { texto: passo }))),
+    ),
+  );
+  return criarElemento('section', { classe: 'space-y-3' }, criarElemento('h3', { classe: 'text-headline-sm', texto: 'Modo de preparo' }), criarElemento('div', { classe: 'card space-y-4 p-4' }, ...partes));
+}
 
 /**
  * Tela de uma receita: escolha as porções, marque o que já tem em casa e envie para a lista.
@@ -36,13 +51,9 @@ export function criarDetalheReceita({ receita, acoes }) {
     aviso,
   );
 
-  const blocoAnotacoes = receita.anotacoes
-    ? criarElemento('section', { classe: 'card space-y-1 p-4' }, criarElemento('h3', { classe: 'text-label-lg', texto: 'Anotações' }), criarElemento('p', { classe: 'whitespace-pre-line text-body-md text-on-surface-variant', texto: receita.anotacoes }))
-    : null;
-
   const resumo = criarElemento('p', { classe: 'text-body-sm text-on-surface-variant' });
   const linhas = new Map();
-  receita.ingredientes.forEach(({ id, nome }) => {
+  const criarLinha = ({ id, nome }) => {
     const quantidade = criarElemento('p', { classe: 'text-body-sm text-on-surface-variant' });
     const botao = criarElemento('button', { atributos: { type: 'button' }, aoClicar: () => acoes.alternarEmCasa(id) });
     const linha = criarElemento(
@@ -52,16 +63,26 @@ export function criarDetalheReceita({ receita, acoes }) {
       botao,
     );
     linhas.set(id, { linha, quantidade, botao });
-  });
+    return linha;
+  };
+
+  const gruposDeIngredientes = agruparPorGrupo(receita.ingredientes).map(({ grupo, itens }) =>
+    criarElemento('div', { classe: 'space-y-2' }, grupo ? tituloDoGrupo(grupo) : null, criarElemento('ul', { classe: 'space-y-2' }, ...itens.map(criarLinha))),
+  );
 
   const blocoIngredientes = criarElemento(
     'section',
     { classe: 'space-y-3' },
     criarElemento('div', { classe: 'flex items-baseline justify-between' }, criarElemento('h3', { classe: 'text-headline-sm', texto: 'Ingredientes' }), resumo),
-    criarElemento('ul', { classe: 'space-y-2' }, ...[...linhas.values()].map(({ linha }) => linha)),
+    ...gruposDeIngredientes,
   );
 
-  const elemento = criarElemento('div', { classe: 'space-y-6' }, cabecalho, blocoPorcoes, blocoAnotacoes, blocoIngredientes);
+  const blocoPreparo = receita.preparo.length > 0 ? criarBlocoPreparo(receita.preparo) : null;
+  const blocoAnotacoes = receita.anotacoes
+    ? criarElemento('section', { classe: 'card space-y-1 p-4' }, criarElemento('h3', { classe: 'text-label-lg', texto: 'Anotações' }), criarElemento('p', { classe: 'whitespace-pre-line text-body-md text-on-surface-variant', texto: receita.anotacoes }))
+    : null;
+
+  const elemento = criarElemento('div', { classe: 'space-y-6' }, cabecalho, blocoPorcoes, blocoIngredientes, blocoPreparo, blocoAnotacoes);
 
   return {
     elemento,
@@ -72,18 +93,23 @@ export function criarDetalheReceita({ receita, acoes }) {
       stepper.definir(porcoes);
       aviso.textContent = porcoes === receita.porcoes ? `Quantidades da receita original (${receita.porcoes} ${receita.porcoes === 1 ? 'porção' : 'porções'})` : `Quantidades ajustadas para ${porcoes} ${porcoes === 1 ? 'porção' : 'porções'} (receita: ${receita.porcoes})`;
 
-      escalados.forEach(({ id, quantidade, unidade }) => {
-        const { linha, quantidade: texto, botao } = linhas.get(id);
-        const tenho = Boolean(emCasa[id]);
-        texto.textContent = formatarMedida(quantidade, unidade);
+      escalados.forEach((ingrediente) => {
+        const { linha, quantidade: texto, botao } = linhas.get(ingrediente.id);
+        const tenho = Boolean(emCasa[ingrediente.id]);
+        const foraDaLista = converterParaCompra(ingrediente) === null;
+        const medida = descreverMedida(ingrediente.quantidade, ingrediente.unidade);
+        const compra = descreverCompra(ingrediente);
+
+        texto.textContent = compra ? `${medida} · ${compra}` : medida;
         linha.classList.toggle('opacity-60', tenho);
+        botao.hidden = foraDaLista;
         botao.className = `btn min-h-10 shrink-0 px-3 ${tenho ? 'btn-primary' : 'btn-tonal'}`;
         botao.setAttribute('aria-pressed', String(tenho));
         botao.replaceChildren(icone(tenho ? 'check_circle' : 'inventory_2'), 'Já tenho');
       });
 
-      const emCasaTotal = escalados.filter(({ id }) => emCasa[id]).length;
-      resumo.textContent = `${escalados.length - emCasaTotal} a comprar · ${emCasaTotal} em casa`;
+      const emCasaTotal = escalados.filter((ingrediente) => emCasa[ingrediente.id] && converterParaCompra(ingrediente) !== null).length;
+      resumo.textContent = `${listarItensDaReceita(escalados, emCasa).length} a comprar · ${emCasaTotal} em casa`;
       return escalados;
     },
   };

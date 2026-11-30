@@ -1,10 +1,14 @@
 import { criarItensDeOrigem } from '../domain/item.js';
 import { separarRepetidos } from '../domain/lista.js';
+import { escreverReceitas, lerReceitas, MODELO_DE_RECEITAS } from '../domain/receitas/formatoTexto.js';
+import { aplicarImportacao } from '../domain/receitas/importacao.js';
 import { criarReceita, duplicarReceita, listarItensDaReceita } from '../domain/receitas/receita.js';
+import { baixarTexto } from '../utils/arquivo.js';
 import { criarElemento, icone } from '../utils/dom.js';
 
 import { criarDetalheReceita } from '../components/receitas/detalheReceita.js';
 import { criarEditorReceita } from '../components/receitas/editorReceita.js';
+import { criarTelaImportacao } from '../components/receitas/importarReceitas.js';
 import { criarListaReceitas } from '../components/receitas/listaReceitas.js';
 import { mostrarToast } from '../components/toast.js';
 
@@ -15,15 +19,32 @@ const $ = (seletor) => document.querySelector(seletor);
 
 const TELA_INICIAL = { aberta: null, modo: 'ver', porcoes: null, emCasa: {} };
 const NOVA = 'nova';
+const IMPORTAR = 'importar';
+const ARQUIVO_MODELO = 'modelo-receitas.txt';
+const ARQUIVO_EXPORTACAO = 'minhas-receitas.txt';
 
 const buscarReceita = (id) => estado.receitas.find((receita) => receita.id === id);
 
-/** Aba Receitas: lista com busca, tela da receita (porções e lista de compras) e editor. */
+const contar = (quantidade, singular, plural) => `${quantidade} ${quantidade === 1 ? singular : plural}`;
+
+/** Aba Receitas: lista com busca, tela da receita (porções e lista de compras), editor e importação por arquivo. */
 export function iniciarAbaReceitas() {
   const raiz = $('#aba-receitas');
   const barra = $('#barra-receita');
 
-  const lista = criarListaReceitas({ aoCriar: () => irPara({ aberta: NOVA, modo: 'editar' }), aoAbrir: (id) => irPara({ aberta: id, modo: 'ver' }) });
+  const baixarModelo = () => baixarTexto(ARQUIVO_MODELO, MODELO_DE_RECEITAS);
+  const exportar = () => {
+    baixarTexto(ARQUIVO_EXPORTACAO, escreverReceitas(estado.receitas));
+    mostrarToast({ mensagem: `${contar(estado.receitas.length, 'receita exportada', 'receitas exportadas')}` });
+  };
+
+  const lista = criarListaReceitas({
+    aoCriar: () => irPara({ aberta: NOVA, modo: 'editar' }),
+    aoAbrir: (id) => irPara({ aberta: id, modo: 'ver' }),
+    aoBaixarModelo: baixarModelo,
+    aoImportar: () => irPara({ aberta: IMPORTAR }),
+    aoExportar: exportar,
+  });
   let tela = null; // { chave, componente } da receita ou editor aberto
 
   const irPara = (parcial) => {
@@ -35,7 +56,7 @@ export function iniciarAbaReceitas() {
   /* ---------- Ações ---------- */
   function salvar(dados) {
     const existente = buscarReceita(estado.telaReceitas.aberta);
-    const campos = { nome: dados.nome, porcoes: dados.porcoes, anotacoes: dados.anotacoes, ingredientes: dados.ingredientes.filter((ingrediente) => ingrediente.nome.trim()) };
+    const campos = { nome: dados.nome, porcoes: dados.porcoes, preparo: dados.preparo, anotacoes: dados.anotacoes, ingredientes: dados.ingredientes.filter((ingrediente) => ingrediente.nome.trim()) };
 
     if (existente) {
       atualizarEstado({ receitas: estado.receitas.map((receita) => (receita.id === existente.id ? { ...criarReceita(campos), id: existente.id, criadoEm: existente.criadoEm } : receita)) });
@@ -55,6 +76,20 @@ export function iniciarAbaReceitas() {
 
   const excluir = (receita) =>
     aplicarComDesfazer(`"${receita.nome}" excluída`, { receitas: estado.receitas.filter((atual) => atual.id !== receita.id), telaReceitas: TELA_INICIAL });
+
+  function importar(candidatas) {
+    const { receitas, importadas, substituidas, puladas } = aplicarImportacao(estado.receitas, candidatas);
+    if (importadas + substituidas === 0) {
+      mostrarToast({ mensagem: 'Nada foi importado: essas receitas já existem' });
+      return;
+    }
+    const partes = [
+      importadas > 0 && contar(importadas, 'receita importada', 'receitas importadas'),
+      substituidas > 0 && contar(substituidas, 'substituída', 'substituídas'),
+      puladas > 0 && contar(puladas, 'pulada', 'puladas'),
+    ].filter(Boolean);
+    aplicarComDesfazer(partes.join(' · '), { receitas, telaReceitas: TELA_INICIAL });
+  }
 
   function enviarParaLista(receita, ingredientesEscalados) {
     const descricoes = listarItensDaReceita(ingredientesEscalados, estado.telaReceitas.emCasa);
@@ -100,7 +135,7 @@ export function iniciarAbaReceitas() {
     const receita = buscarReceita(aberta);
 
     // Receita que não existe mais (por exemplo, excluída): volta para a lista.
-    if (aberta && aberta !== NOVA && !receita) {
+    if (aberta && aberta !== NOVA && aberta !== IMPORTAR && !receita) {
       irPara({});
       return;
     }
@@ -108,6 +143,13 @@ export function iniciarAbaReceitas() {
     if (!aberta) {
       barra.style.display = 'none';
       mostrar('lista', () => lista).atualizar(estado.receitas);
+      return;
+    }
+
+    if (aberta === IMPORTAR) {
+      mostrar(IMPORTAR, () =>
+        criarTelaImportacao({ obterExistentes: () => estado.receitas, barra, acoes: { voltar: () => irPara({}), baixarModelo, interpretar: (texto) => lerReceitas(texto), importar } }),
+      ).mostrarBarra();
       return;
     }
 

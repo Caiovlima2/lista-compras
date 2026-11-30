@@ -1,31 +1,48 @@
 import { gerarId } from '../../utils/id.js';
 import { arredondar } from '../../utils/numero.js';
 import { medidaParaItem } from '../medida.js';
+import { unirRepetidos } from './compras.js';
+import { converterParaCompra } from './medidas.js';
 
 /**
  * Uma receita.
  * - porcoes: para quantas porções as quantidades dos ingredientes foram escritas
- * - ingredientes: { id, nome, quantidade, unidade }  (unidade: un, g, kg, ml ou L)
- * - anotacoes: texto livre opcional (modo de preparo, dicas)
+ * - ingredientes: { id, nome, quantidade, unidade, grupo }. `grupo` é a parte da receita ("Caramelo"), '' = sem grupo.
+ *   Unidades: un, g, kg, ml, L ou medidas de cozinha (ver medidas.js)
+ * - preparo: [{ grupo, passos: [texto] }], na ordem em que se executa
+ * - anotacoes: texto livre opcional (dicas, variações)
  */
-export function criarReceita({ nome, porcoes, ingredientes, anotacoes = '' }, agora = new Date()) {
+const limparIngrediente = ({ id = gerarId(), nome, quantidade, unidade, grupo = '' }) => ({
+  id,
+  nome: nome.trim(),
+  quantidade,
+  unidade,
+  grupo: grupo.trim(),
+});
+
+/** Remove passos vazios e grupos sem passos. */
+const limparPreparo = (preparo) =>
+  preparo
+    .map(({ grupo = '', passos }) => ({ grupo: grupo.trim(), passos: passos.map((passo) => passo.trim()).filter(Boolean) }))
+    .filter(({ passos }) => passos.length > 0);
+
+export function criarReceita({ nome, porcoes, ingredientes, preparo = [], anotacoes = '' }, agora = new Date()) {
   return {
     id: gerarId(),
     nome: nome.trim(),
     porcoes,
-    ingredientes: ingredientes.map(({ id = gerarId(), nome: nomeIngrediente, quantidade, unidade }) => ({
-      id,
-      nome: nomeIngrediente.trim(),
-      quantidade,
-      unidade,
-    })),
+    ingredientes: ingredientes.map(limparIngrediente),
+    preparo: limparPreparo(preparo),
     anotacoes: anotacoes.trim(),
     criadoEm: agora.toISOString(),
   };
 }
 
-/** Garante o formato atual em receitas salvas por versões anteriores. */
-export const normalizarReceita = (bruta) => ({ anotacoes: '', ingredientes: [], porcoes: 1, ...bruta });
+/** Garante o formato atual em receitas salvas por versões anteriores (sem grupos nem preparo). */
+export const normalizarReceita = (bruta) => {
+  const receita = { anotacoes: '', ingredientes: [], preparo: [], porcoes: 1, ...bruta };
+  return { ...receita, ingredientes: receita.ingredientes.map((ingrediente) => ({ grupo: '', ...ingrediente })) };
+};
 
 /** Cópia com novos identificadores, para editar sem mexer na original. */
 export const duplicarReceita = (receita) =>
@@ -33,8 +50,20 @@ export const duplicarReceita = (receita) =>
     nome: `${receita.nome} (cópia)`,
     porcoes: receita.porcoes,
     ingredientes: receita.ingredientes.map(({ id: _id, ...ingrediente }) => ingrediente),
+    preparo: receita.preparo,
     anotacoes: receita.anotacoes,
   });
+
+/** Agrupa mantendo a ordem em que cada grupo aparece pela primeira vez: [{ grupo, itens }]. */
+export function agruparPorGrupo(itens) {
+  const grupos = new Map();
+  itens.forEach((item) => {
+    const nome = item.grupo ?? '';
+    if (!grupos.has(nome)) grupos.set(nome, []);
+    grupos.get(nome).push(item);
+  });
+  return [...grupos].map(([grupo, agrupados]) => ({ grupo, itens: agrupados }));
+}
 
 /**
  * Avisos que impedem salvar. Linhas de ingrediente totalmente vazias são ignoradas.
@@ -65,8 +94,16 @@ export function escalarIngredientes(receita, porcoes) {
   });
 }
 
-/** Ingredientes que irão para a lista de compras (os marcados "já tenho" ficam de fora). */
-export const listarItensDaReceita = (ingredientesEscalados, emCasa) =>
-  ingredientesEscalados
+/**
+ * Ingredientes que irão para a lista de compras: os marcados "já tenho" ficam de fora,
+ * medidas de cozinha viram g/ml, a pitada não vai e o mesmo ingrediente em partes diferentes vira uma linha só.
+ */
+export function listarItensDaReceita(ingredientesEscalados, emCasa) {
+  const compras = ingredientesEscalados
     .filter((ingrediente) => !emCasa[ingrediente.id])
-    .map(({ nome, quantidade, unidade }) => ({ nome, categoria: '', ...medidaParaItem({ quantidade, unidade }) }));
+    .map((ingrediente) => ({ nome: ingrediente.nome, compra: converterParaCompra(ingrediente) }))
+    .filter(({ compra }) => compra !== null)
+    .map(({ nome, compra }) => ({ nome, quantidade: compra.quantidade, unidade: compra.unidade }));
+
+  return unirRepetidos(compras).map((compra) => ({ nome: compra.nome, categoria: '', ...medidaParaItem(compra) }));
+}
