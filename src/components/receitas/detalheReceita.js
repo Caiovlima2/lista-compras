@@ -23,22 +23,23 @@ function criarBlocoPreparo(preparo) {
  * As linhas são montadas uma vez; `atualizar` só troca quantidades e estados.
  */
 export function criarDetalheReceita({ receita, acoes }) {
+  // Título e "voltar" numa linha só, presos logo abaixo do topo do app ao rolar (h-16 = 4rem).
   const cabecalho = criarElemento(
     'div',
-    { classe: 'flex items-center justify-between gap-2' },
-    criarElemento(
-      'div',
-      { classe: 'flex min-w-0 items-center gap-1' },
-      criarElemento('button', { classe: 'btn btn-ghost size-12 min-h-0 shrink-0 p-0', atributos: { type: 'button', 'aria-label': 'Voltar para receitas' }, aoClicar: acoes.voltar }, icone('arrow_back')),
-      criarElemento('h2', { classe: 'truncate text-headline-md', texto: receita.nome }),
-    ),
-    criarElemento(
-      'div',
-      { classe: 'flex shrink-0' },
-      criarElemento('button', { classe: 'btn btn-ghost size-12 min-h-0 p-0', atributos: { type: 'button', 'aria-label': 'Editar receita' }, aoClicar: acoes.editar }, icone('edit')),
-      criarElemento('button', { classe: 'btn btn-ghost size-12 min-h-0 p-0', atributos: { type: 'button', 'aria-label': 'Duplicar receita' }, aoClicar: acoes.duplicar }, icone('content_copy')),
-      criarElemento('button', { classe: 'btn btn-ghost size-12 min-h-0 p-0 text-error', atributos: { type: 'button', 'aria-label': 'Excluir receita' }, aoClicar: acoes.excluir }, icone('delete')),
-    ),
+    { classe: 'sticky top-16 z-20 -mx-4 flex items-center gap-1 border-b border-outline-variant bg-surface px-4 py-2' },
+    criarElemento('button', { classe: 'btn btn-ghost size-12 min-h-0 shrink-0 p-0', atributos: { type: 'button', 'aria-label': 'Voltar para receitas' }, aoClicar: acoes.voltar }, icone('arrow_back')),
+    criarElemento('h2', { classe: 'min-w-0 flex-1 truncate text-headline-md', texto: receita.nome }),
+  );
+
+  const botaoDeAcao = (rotulo, descricao, nomeIcone, aoClicar, classeExtra = '') =>
+    criarElemento('button', { classe: `btn btn-tonal min-h-10 px-4 ${classeExtra}`.trim(), atributos: { type: 'button', 'aria-label': descricao }, aoClicar }, icone(nomeIcone), rotulo);
+
+  const botoes = criarElemento(
+    'div',
+    { classe: 'flex flex-wrap gap-2' },
+    botaoDeAcao('Editar', 'Editar receita', 'edit', acoes.editar),
+    botaoDeAcao('Duplicar', 'Duplicar receita', 'content_copy', acoes.duplicar),
+    botaoDeAcao('Excluir', 'Excluir receita', 'delete', acoes.excluir, 'text-error'),
   );
 
   const stepper = criarStepper({ valor: receita.porcoes, minimo: 1, rotulo: 'Porções', aoMudar: acoes.alterarPorcoes });
@@ -82,7 +83,7 @@ export function criarDetalheReceita({ receita, acoes }) {
     ? criarElemento('section', { classe: 'card space-y-1 p-4' }, criarElemento('h3', { classe: 'text-label-lg', texto: 'Anotações' }), criarElemento('p', { classe: 'whitespace-pre-line text-body-md text-on-surface-variant', texto: receita.anotacoes }))
     : null;
 
-  const elemento = criarElemento('div', { classe: 'space-y-6' }, cabecalho, blocoPorcoes, blocoIngredientes, blocoPreparo, blocoAnotacoes);
+  const elemento = criarElemento('div', { classe: 'space-y-6' }, cabecalho, botoes, blocoPorcoes, blocoIngredientes, blocoPreparo, blocoAnotacoes);
 
   return {
     elemento,
