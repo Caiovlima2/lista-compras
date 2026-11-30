@@ -57,5 +57,9 @@ export function calcularPrecoBaseDoItem(item) {
   return calcularPrecoBase(preco, item.peso, item.unidade);
 }
 
-/** Cria itens a partir de descrições (nome, medida...) marcando de onde vieram: { tipo, nome }. */
-export const criarItensDeOrigem = (descricoes, origem) => descricoes.map((descricao) => ({ ...criarItem(descricao), origem }));
+/**
+ * Cria itens a partir de descrições (nome, medida...) marcando de onde vieram: { tipo, nome }.
+ * Devolve entradas { item, somavel } para `mesclarNaLista`: tempero sem medida ("sal a gosto") não soma.
+ */
+export const criarEntradasDeOrigem = (descricoes, origem) =>
+  descricoes.map((descricao) => ({ item: { ...criarItem(descricao), origem }, somavel: !descricao.semMedida }));

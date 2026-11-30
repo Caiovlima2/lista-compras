@@ -1,17 +1,6 @@
 import { arredondar } from '../../utils/numero.js';
+import { FAMILIAS } from '../medida.js';
 import { normalizarTexto } from '../../utils/texto.js';
-
-/**
- * Cada unidade pertence a uma família; dentro dela, tudo é somado na unidade base (g, ml ou un).
- * Compartilhado pelas receitas e pelo planejamento de marmitas.
- */
-export const FAMILIAS = {
-  g: { familia: 'massa', fator: 1, base: 'g' },
-  kg: { familia: 'massa', fator: 1000, base: 'g' },
-  ml: { familia: 'volume', fator: 1, base: 'ml' },
-  L: { familia: 'volume', fator: 1000, base: 'ml' },
-  un: { familia: 'unidade', fator: 1, base: 'un' },
-};
 
 /** O mesmo ingrediente (mesmo nome, ignorando acento e maiúscula, e mesma família de unidade) tem a mesma chave. */
 export const chaveDoIngrediente = (nome, unidade) => `${normalizarTexto(nome)}|${FAMILIAS[unidade].familia}`;
@@ -32,7 +21,7 @@ function listarSemMedida(compras, comMedida) {
   const unicos = new Map();
   compras
     .filter((compra) => compra.semMedida && !nomesComMedida.has(normalizarTexto(compra.nome)))
-    .forEach(({ nome }) => unicos.set(normalizarTexto(nome), { nome, quantidade: 1, unidade: 'un' }));
+    .forEach(({ nome }) => unicos.set(normalizarTexto(nome), { nome, quantidade: 1, unidade: 'un', semMedida: true }));
   return [...unicos.values()];
 }
 

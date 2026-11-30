@@ -1,4 +1,6 @@
+import { arredondar } from '../utils/numero.js';
 import { chaveDoItem } from './item.js';
+import { FAMILIAS, medidaParaItem } from './medida.js';
 
 export const estaNoCarrinho = (item) => item.compra !== null;
 
@@ -64,8 +66,77 @@ export function somarQuantidade(item, quantidade) {
     : { ...item, quantidade: item.quantidade + quantidade };
 }
 
-/** Separa os itens novos que podem entrar na lista dos que já existem (mesmo nome e marca). */
-export function separarRepetidos(itensDaLista, novos) {
-  const aAdicionar = novos.filter((novo) => !encontrarDuplicado(itensDaLista, novo));
-  return { aAdicionar, repetidos: novos.length - aAdicionar.length };
+/* ---------- Juntar itens de receitas e eventos à lista ---------- */
+
+/** Dos itens iguais (mesmo nome e marca), o que ainda pode receber mais quantidade vem primeiro. */
+function encontrarParaMesclar(itens, novo) {
+  const iguais = itens.filter((item) => chaveDoItem(item) === chaveDoItem(novo));
+  return iguais.find((item) => !estaNoCarrinho(item) && !estaEmCasa(item)) ?? iguais[0];
+}
+
+/** Quanto o item representa na unidade base (g, ml ou un): pacotes × tamanho do pacote. */
+const totalNaBase = ({ quantidade, peso, unidade }) => quantidade * (peso ?? 1) * FAMILIAS[unidade].fator;
+
+const EM_CENTAVOS = 2;
+
+/**
+ * Soma a necessidade do item `novo` ao item que já está na lista, mantendo a forma como o usuário o escreveu.
+ * Devolve null quando não dá para somar (unidades de famílias diferentes, ou peso desconhecido).
+ */
+function somarMedidas(existente, novo) {
+  const { familia, fator, base } = FAMILIAS[existente.unidade];
+  if (FAMILIAS[novo.unidade].familia !== familia) return null;
+  const semTamanho = familia !== 'unidade' && (existente.peso === null || novo.peso === null);
+  if (semTamanho) return null;
+
+  const totalAntes = totalNaBase(existente);
+  const total = totalAntes + totalNaBase(novo);
+
+  // Item simples ("6 un"): só cresce a quantidade.
+  if (existente.peso === null) return { ...existente, quantidade: arredondar(total, 3) };
+
+  // Vários pacotes reais ("2 × 1 kg"): compra-se mais pacotes inteiros.
+  if (existente.quantidade > 1) return { ...existente, quantidade: Math.ceil(arredondar(total / (existente.peso * fator), 6)) };
+
+  // Um pacote só (o caso das receitas): o tamanho cresce e o preço acompanha, para o preço por kg/L não mudar.
+  const ehMassaOuVolumeNaBase = existente.unidade === base && base !== 'un';
+  const { peso, unidade } = ehMassaOuVolumeNaBase ? medidaParaItem({ quantidade: total, unidade: base }) : { peso: arredondar(total / fator, 3), unidade: existente.unidade };
+  const preco = existente.preco === null ? null : arredondar((existente.preco * total) / totalAntes, EM_CENTAVOS);
+  return { ...existente, peso, unidade, preco };
+}
+
+/**
+ * Junta itens vindos de receita ou evento à lista. `entradas`: [{ item, somavel }].
+ * - ainda não existe: entra como item novo
+ * - existe e ainda não foi pego: a quantidade é somada ("somavel": false, como "sal a gosto", só mantém o que já há)
+ * - existe e está no carrinho, ou a unidade é diferente: entra em linha separada, sem mexer no que já está comprado
+ * - existe marcado "já tenho": fica como está
+ * Devolve { itens, adicionados, somados, separados, jaNaLista, detalhes }; `detalhes` lista os itens somados.
+ */
+export function mesclarNaLista(itensDaLista, entradas) {
+  let itens = itensDaLista;
+  const resumo = { adicionados: 0, somados: 0, separados: 0, jaNaLista: 0, detalhes: [] };
+  const acrescentar = (item, contador) => {
+    itens = [...itens, item];
+    resumo[contador] += 1;
+  };
+
+  entradas.forEach(({ item, somavel }) => {
+    const existente = encontrarParaMesclar(itens, item);
+    if (!existente) return acrescentar(item, 'adicionados');
+    if (estaEmCasa(existente) || !somavel) {
+      resumo.jaNaLista += 1;
+      return;
+    }
+    if (estaNoCarrinho(existente)) return acrescentar(item, 'separados');
+
+    const somado = somarMedidas(existente, item);
+    if (!somado) return acrescentar(item, 'separados');
+
+    itens = itens.map((atual) => (atual.id === existente.id ? somado : atual));
+    resumo.somados += 1;
+    resumo.detalhes.push({ antes: existente, depois: somado });
+  });
+
+  return { itens, ...resumo };
 }

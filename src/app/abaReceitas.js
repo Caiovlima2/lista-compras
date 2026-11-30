@@ -1,5 +1,4 @@
-import { criarItensDeOrigem } from '../domain/item.js';
-import { separarRepetidos } from '../domain/lista.js';
+import { criarEntradasDeOrigem } from '../domain/item.js';
 import { escreverReceitas, lerReceitas, MODELO_DE_RECEITAS } from '../domain/receitas/formatoTexto.js';
 import { aplicarImportacao } from '../domain/receitas/importacao.js';
 import { criarReceita, duplicarReceita, listarItensDaReceita } from '../domain/receitas/receita.js';
@@ -13,6 +12,7 @@ import { criarListaReceitas } from '../components/receitas/listaReceitas.js';
 import { mostrarToast } from '../components/toast.js';
 
 import { aplicarComDesfazer } from './desfazer.js';
+import { enviarParaLista } from './enviarParaLista.js';
 import { aoAtualizar, atualizarEstado, estado } from './store.js';
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -91,19 +91,9 @@ export function iniciarAbaReceitas() {
     aplicarComDesfazer(partes.join(' · '), { receitas, telaReceitas: TELA_INICIAL });
   }
 
-  function enviarParaLista(receita, ingredientesEscalados) {
+  function enviarReceitaParaLista(receita, ingredientesEscalados) {
     const descricoes = listarItensDaReceita(ingredientesEscalados, estado.telaReceitas.emCasa);
-    const { aAdicionar, repetidos } = separarRepetidos(estado.itens, criarItensDeOrigem(descricoes, { tipo: 'receita', nome: receita.nome }));
-
-    if (aAdicionar.length === 0) {
-      mostrarToast({ mensagem: 'Esses itens já estão na sua lista' });
-      return;
-    }
-    const complemento = repetidos > 0 ? ` (${repetidos} já estavam na lista)` : '';
-    aplicarComDesfazer(`${aAdicionar.length} ${aAdicionar.length === 1 ? 'item adicionado' : 'itens adicionados'} à lista${complemento}`, {
-      itens: [...estado.itens, ...aAdicionar],
-      planejando: true,
-    });
+    enviarParaLista(criarEntradasDeOrigem(descricoes, { tipo: 'receita', nome: receita.nome }));
   }
 
   /* ---------- Barra fixa da receita ---------- */
@@ -112,7 +102,7 @@ export function iniciarAbaReceitas() {
     barra.style.display = '';
     barra.replaceChildren(
       criarElemento('p', { classe: 'min-w-0 flex-1 text-label-lg', texto: `${quantidade} ${quantidade === 1 ? 'item' : 'itens'} a comprar` }),
-      criarElemento('button', { classe: 'btn btn-primary shrink-0', atributos: { type: 'button', disabled: quantidade === 0 }, aoClicar: () => enviarParaLista(receita, ingredientesEscalados) }, icone('playlist_add'), 'Adicionar à lista'),
+      criarElemento('button', { classe: 'btn btn-primary shrink-0', atributos: { type: 'button', disabled: quantidade === 0 }, aoClicar: () => enviarReceitaParaLista(receita, ingredientesEscalados) }, icone('playlist_add'), 'Adicionar à lista'),
     );
   }
 

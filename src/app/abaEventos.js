@@ -1,15 +1,14 @@
 import { criarEventoDoTipo } from '../domain/eventos/tipos.js';
-import { criarItensDeOrigem } from '../domain/item.js';
-import { separarRepetidos } from '../domain/lista.js';
+import { criarEntradasDeOrigem } from '../domain/item.js';
 import { TIPO_MARMITAS } from '../domain/marmitas/marmitas.js';
 import { criarElemento, icone } from '../utils/dom.js';
 
 import { renderizarListaEventos } from '../components/eventos/listaEventos.js';
-import { mostrarToast } from '../components/toast.js';
 
 import { aplicarComDesfazer } from './desfazer.js';
 import { montarChurrasco } from './eventos/churrascoUI.js';
 import { montarMarmitas } from './eventos/marmitasUI.js';
+import { enviarParaLista } from './enviarParaLista.js';
 import { aoAtualizar, atualizarEstado, estado } from './store.js';
 
 const $ = (seletor) => document.querySelector(seletor);
@@ -46,22 +45,9 @@ export function iniciarAbaEventos() {
     });
   }
 
-  function enviarParaLista() {
+  function enviarEventoParaLista() {
     const evento = eventoAberto();
-    const novos = criarItensDeOrigem(itensParaLista, { tipo: evento.tipo, nome: evento.nome });
-
-    // Quem já está na lista (mesmo nome e marca) não é duplicado.
-    const { aAdicionar, repetidos } = separarRepetidos(estado.itens, novos);
-    if (aAdicionar.length === 0) {
-      mostrarToast({ mensagem: 'Esses itens já estão na sua lista' });
-      return;
-    }
-
-    const complemento = repetidos > 0 ? ` (${repetidos} já estavam na lista)` : '';
-    aplicarComDesfazer(`${aAdicionar.length} ${aAdicionar.length === 1 ? 'item adicionado' : 'itens adicionados'} à lista${complemento}`, {
-      itens: [...estado.itens, ...aAdicionar],
-      planejando: true,
-    });
+    enviarParaLista(criarEntradasDeOrigem(itensParaLista, { tipo: evento.tipo, nome: evento.nome }));
   }
 
   /* ---------- Barra fixa com o botão "Adicionar à lista" ---------- */
@@ -76,7 +62,7 @@ export function iniciarAbaEventos() {
       ),
       criarElemento(
         'button',
-        { classe: 'btn btn-primary shrink-0', atributos: { type: 'button', disabled: quantidade === 0 }, aoClicar: enviarParaLista },
+        { classe: 'btn btn-primary shrink-0', atributos: { type: 'button', disabled: quantidade === 0 }, aoClicar: enviarEventoParaLista },
         icone('playlist_add'),
         'Adicionar à lista',
       ),

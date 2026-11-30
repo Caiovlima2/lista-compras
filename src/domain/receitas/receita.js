@@ -106,5 +106,5 @@ export function listarItensDaReceita(ingredientesEscalados, emCasa) {
     .map((ingrediente) => ({ nome: ingrediente.nome, compra: converterParaCompra(ingrediente) }))
     .map(({ nome, compra }) => ({ nome, quantidade: compra.quantidade, unidade: compra.unidade, semMedida: compra.semMedida }));
 
-  return unirRepetidos(compras).map((compra) => ({ nome: compra.nome, categoria: '', ...medidaParaItem(compra) }));
+  return unirRepetidos(compras).map((compra) => ({ nome: compra.nome, categoria: '', semMedida: Boolean(compra.semMedida), ...medidaParaItem(compra) }));
 }

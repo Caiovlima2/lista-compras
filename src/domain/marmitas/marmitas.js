@@ -1,8 +1,8 @@
 import { gerarId } from '../../utils/id.js';
 import { arredondar } from '../../utils/numero.js';
-import { medidaParaItem } from '../medida.js';
+import { FAMILIAS, medidaParaItem } from '../medida.js';
 import { normalizarTexto } from '../../utils/texto.js';
-import { chaveDoIngrediente, FAMILIAS } from '../receitas/compras.js';
+import { chaveDoIngrediente } from '../receitas/compras.js';
 import { converterParaCompra } from '../receitas/medidas.js';
 
 export const TIPO_MARMITAS = 'marmitas';
@@ -99,10 +99,10 @@ export function consolidarIngredientes(plano, receitas) {
   const nomesComMedida = new Set([...linhas.values()].filter(({ semMedida }) => !semMedida).map(({ nome }) => normalizarTexto(nome)));
   const consolidadas = [...linhas.values()].filter(({ semMedida, nome }) => !semMedida || !nomesComMedida.has(normalizarTexto(nome)));
 
-  return consolidadas.map(({ chave, nome, unidade, total, fontes }) => {
+  return consolidadas.map(({ chave, nome, unidade, total, fontes, semMedida }) => {
     const calculada = Math.ceil(arredondar(total, 6));
     const ajuste = plano.ajustes[chave];
-    return { chave, nome, unidade, fontes, calculada, quantidade: ajuste?.quantidade ?? calculada, emCasa: Boolean(ajuste?.emCasa), passo: passoDe(unidade) };
+    return { chave, nome, unidade, fontes, calculada, quantidade: ajuste?.quantidade ?? calculada, emCasa: Boolean(ajuste?.emCasa), passo: passoDe(unidade), semMedida };
   });
 }
 
@@ -110,4 +110,4 @@ export function consolidarIngredientes(plano, receitas) {
 export const listarItensDoPlano = (ingredientes) =>
   ingredientes
     .filter((ingrediente) => !ingrediente.emCasa && ingrediente.quantidade > 0)
-    .map(({ nome, quantidade, unidade }) => ({ nome, categoria: '', ...medidaParaItem({ quantidade, unidade }) }));
+    .map(({ nome, quantidade, unidade, semMedida }) => ({ nome, categoria: '', semMedida, ...medidaParaItem({ quantidade, unidade }) }));
