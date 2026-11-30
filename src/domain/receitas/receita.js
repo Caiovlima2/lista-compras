@@ -2,7 +2,7 @@ import { gerarId } from '../../utils/id.js';
 import { arredondar } from '../../utils/numero.js';
 import { medidaParaItem } from '../medida.js';
 import { unirRepetidos } from './compras.js';
-import { converterParaCompra } from './medidas.js';
+import { converterParaCompra, UNIDADE_A_GOSTO } from './medidas.js';
 
 /**
  * Uma receita.
@@ -67,7 +67,7 @@ export function agruparPorGrupo(itens) {
 
 /**
  * Avisos que impedem salvar. Linhas de ingrediente totalmente vazias são ignoradas.
- * `dados.ingredientes`: [{ nome, quantidade (número ou null) }]
+ * `dados.ingredientes`: [{ nome, quantidade (número ou null), unidade }]. "A gosto" não precisa de quantidade.
  */
 export function listarPendencias({ nome, ingredientes }) {
   const pendencias = [];
@@ -79,7 +79,7 @@ export function listarPendencias({ nome, ingredientes }) {
   preenchidos.forEach((ingrediente, indice) => {
     const rotulo = ingrediente.nome.trim() ? `"${ingrediente.nome.trim()}"` : `do ingrediente ${indice + 1}`;
     if (!ingrediente.nome.trim()) pendencias.push(`Informe o nome do ingrediente ${indice + 1}`);
-    if (!(ingrediente.quantidade > 0)) pendencias.push(`Informe a quantidade ${rotulo}`);
+    if (ingrediente.unidade !== UNIDADE_A_GOSTO && !(ingrediente.quantidade > 0)) pendencias.push(`Informe a quantidade ${rotulo}`);
   });
 
   return pendencias;
@@ -89,6 +89,7 @@ export function listarPendencias({ nome, ingredientes }) {
 export function escalarIngredientes(receita, porcoes) {
   const fator = porcoes / receita.porcoes;
   return receita.ingredientes.map((ingrediente) => {
+    if (ingrediente.unidade === UNIDADE_A_GOSTO) return ingrediente;
     const escalada = ingrediente.quantidade * fator;
     return { ...ingrediente, quantidade: ingrediente.unidade === 'un' ? Math.ceil(arredondar(escalada, 6)) : arredondar(escalada) };
   });
@@ -96,14 +97,14 @@ export function escalarIngredientes(receita, porcoes) {
 
 /**
  * Ingredientes que irão para a lista de compras: os marcados "já tenho" ficam de fora,
- * medidas de cozinha viram g/ml, a pitada não vai e o mesmo ingrediente em partes diferentes vira uma linha só.
+ * medidas de cozinha viram g/ml, pitada e "a gosto" viram 1 item sem medida e o mesmo ingrediente
+ * em partes diferentes vira uma linha só.
  */
 export function listarItensDaReceita(ingredientesEscalados, emCasa) {
   const compras = ingredientesEscalados
     .filter((ingrediente) => !emCasa[ingrediente.id])
     .map((ingrediente) => ({ nome: ingrediente.nome, compra: converterParaCompra(ingrediente) }))
-    .filter(({ compra }) => compra !== null)
-    .map(({ nome, compra }) => ({ nome, quantidade: compra.quantidade, unidade: compra.unidade }));
+    .map(({ nome, compra }) => ({ nome, quantidade: compra.quantidade, unidade: compra.unidade, semMedida: compra.semMedida }));
 
   return unirRepetidos(compras).map((compra) => ({ nome: compra.nome, categoria: '', ...medidaParaItem(compra) }));
 }

@@ -248,6 +248,7 @@ Ingredientes
 - 2 un ovos
 - 1 ½ xícara de leite
 - 1 pitada de sal
+- Canela a gosto
 
 Preparo
 ## Caramelo

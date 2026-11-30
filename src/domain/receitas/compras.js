@@ -22,6 +22,21 @@ export const chaveDoIngrediente = (nome, unidade) => `${normalizarTexto(nome)}|$
  * `compras`: [{ nome, quantidade, unidade }] (unidades de FAMILIAS).
  */
 export function unirRepetidos(compras) {
+  const comMedida = compras.filter((compra) => !compra.semMedida);
+  return [...somarComMedida(comMedida), ...listarSemMedida(compras, comMedida)];
+}
+
+/** Tempero sem medida ("sal a gosto") entra uma vez só e some se o mesmo ingrediente já vem com quantidade. */
+function listarSemMedida(compras, comMedida) {
+  const nomesComMedida = new Set(comMedida.map(({ nome }) => normalizarTexto(nome)));
+  const unicos = new Map();
+  compras
+    .filter((compra) => compra.semMedida && !nomesComMedida.has(normalizarTexto(compra.nome)))
+    .forEach(({ nome }) => unicos.set(normalizarTexto(nome), { nome, quantidade: 1, unidade: 'un' }));
+  return [...unicos.values()];
+}
+
+function somarComMedida(compras) {
   const grupos = new Map();
   compras.forEach((compra) => {
     const chave = chaveDoIngrediente(compra.nome, compra.unidade);

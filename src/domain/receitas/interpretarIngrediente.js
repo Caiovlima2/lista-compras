@@ -1,8 +1,10 @@
 import { normalizarTexto } from '../../utils/texto.js';
+import { UNIDADE_A_GOSTO } from './medidas.js';
 
 /**
  * Lê uma linha de ingrediente escrita à mão ou copiada de um site:
  * "2 xícaras de [açúcar](https://...);", "1 1/3 xícara açúcar", "5ml de extrato", "sal a gosto".
+ * Linha só com o nome (sem quantidade) vira "a gosto".
  * Devolve { ingrediente: { nome, quantidade, unidade, aviso? }, alternativa? } ou { erro }.
  * `alternativa` é o trecho depois de um "ou" ("... ou 5ml de extrato"), guardado para as anotações.
  */
@@ -76,10 +78,11 @@ export function interpretarIngrediente(linhaBruta) {
   let unidadeIndicada = false;
 
   if (quantidade === null) {
-    if (!gosto) return { erro: 'Sem quantidade' };
+    // Só o nome ("sal a gosto", "salsinha"): tempero sem quantidade.
     quantidade = 1;
-    unidade = 'pitada';
+    unidade = UNIDADE_A_GOSTO;
     unidadeIndicada = true;
+    if (!gosto) aviso.push('Sem quantidade: tratei como "a gosto"');
   } else {
     resto = removerDe(resto.trimStart());
     const leituraUnidade = lerNoInicio(resto, PADROES_DE_UNIDADE);
@@ -89,12 +92,11 @@ export function interpretarIngrediente(linhaBruta) {
       if (leituraUnidade.padrao.aviso) aviso.push(leituraUnidade.padrao.aviso);
       resto = removerDe(leituraUnidade.resto.trimStart());
     }
-  }
-
-  if (gosto && unidade !== 'pitada') {
-    unidade = 'pitada';
-    quantidade = 1;
-    aviso.push('"A gosto" virou 1 pitada (não vai para a lista de compras)');
+    if (gosto) {
+      unidade = UNIDADE_A_GOSTO;
+      quantidade = 1;
+      aviso.push('Com "a gosto", a quantidade escrita foi ignorada');
+    }
   }
 
   const nome = capitalizar(removerPontuacaoFinal(resto).replace(/\s+/g, ' ').trim());
