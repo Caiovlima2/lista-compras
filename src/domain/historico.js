@@ -103,3 +103,20 @@ export function buscarSugestao(conhecidos, texto) {
     null
   );
 }
+
+/**
+ * Categoria provável para o nome digitado, a partir de itens já conhecidos (histórico e lista atual; os últimos valem mais).
+ * Nome igual tem prioridade. Sem ele, vale o começo do nome (3+ letras), mas só se todos os candidatos concordam.
+ * Devolve '' quando não há como saber (nome novo ou categorias diferentes).
+ */
+export function buscarCategoria(conhecidos, texto) {
+  const busca = normalizarTexto(texto);
+  if (busca.length < 3) return '';
+
+  const comCategoria = [...conhecidos].reverse().filter((item) => item.categoria);
+  const igual = comCategoria.find((item) => normalizarTexto(item.nome) === busca);
+  if (igual) return igual.categoria;
+
+  const categorias = new Set(comCategoria.filter((item) => normalizarTexto(item.nome).startsWith(busca)).map((item) => item.categoria));
+  return categorias.size === 1 ? [...categorias][0] : '';
+}

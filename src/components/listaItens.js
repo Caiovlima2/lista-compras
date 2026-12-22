@@ -1,8 +1,8 @@
 import { criarElemento, sincronizarFilhos } from '../utils/dom.js';
 import { formatarPreco } from '../utils/formatadores.js';
-import { calcularCustoBeneficio } from '../domain/economia.js';
+import { buscarMelhorPreco, calcularCustoBeneficio } from '../domain/economia.js';
 import { agruparPorCategoria } from '../domain/categorias.js';
-import { FILTROS, calcularSubtotalExibido, contarPendentes, itensAComprar, itensEmCasa } from '../domain/lista.js';
+import { FILTROS, calcularSubtotalExibido, contarNoCarrinho, contarPendentes, estaNoCarrinho, itensAComprar, itensEmCasa, pendentesPrimeiro } from '../domain/lista.js';
 import { criarLinhaMercado, criarLinhaPlanejamento } from './itemLinha.js';
 
 /**
@@ -11,13 +11,14 @@ import { criarLinhaMercado, criarLinhaPlanejamento } from './itemLinha.js';
  */
 const cache = new Map();
 
-function obterLinha(item, comprando, indiceHistorico, acoes) {
+function obterLinha(item, comprando, { indiceHistorico, indiceMelhorPreco, mercadoAtual }, acoes) {
   const custoBeneficio = calcularCustoBeneficio(item, indiceHistorico);
-  const assinatura = JSON.stringify([item, comprando, custoBeneficio]);
+  const melhorPreco = buscarMelhorPreco(item, indiceMelhorPreco, mercadoAtual);
+  const assinatura = JSON.stringify([item, comprando, custoBeneficio, melhorPreco]);
   const guardada = cache.get(item.id);
   if (guardada?.assinatura === assinatura) return guardada.no;
 
-  const no = comprando ? criarLinhaMercado(item, { custoBeneficio, acoes }) : criarLinhaPlanejamento(item, { custoBeneficio, acoes });
+  const no = comprando ? criarLinhaMercado(item, { custoBeneficio, melhorPreco, acoes }) : criarLinhaPlanejamento(item, { custoBeneficio, melhorPreco, acoes });
   cache.set(item.id, { assinatura, no });
   return no;
 }
@@ -33,7 +34,7 @@ function criarCabecalhoGrupo({ rotulo, itens }, comprando) {
       'div',
       { classe: 'flex items-center gap-2' },
       criarElemento('span', { classe: 'text-label-lg tracking-wide text-on-surface-variant uppercase', texto: rotulo }),
-      criarElemento('span', { classe: 'text-body-sm text-outline', texto: `(${itens.length})` }),
+      criarElemento('span', { classe: 'text-body-sm text-on-surface-variant', texto: `(${itens.length})` }),
       comprando && pendentes > 0 ? criarElemento('span', { classe: 'badge-alerta', texto: `${pendentes} pendentes` }) : null,
     ),
     criarElemento('span', { classe: 'text-label-md tabular-nums text-on-surface-variant', texto: formatarPreco(total) }),
@@ -48,7 +49,7 @@ const criarCabecalhoSecao = (rotulo, quantidade) =>
     'li',
     { classe: 'flex items-center gap-2 px-1 pt-4', atributos: { role: 'heading', 'aria-level': 2 } },
     criarElemento('span', { classe: 'text-label-lg text-on-surface', texto: rotulo }),
-    criarElemento('span', { classe: 'text-body-sm text-outline', texto: `(${quantidade})` }),
+    criarElemento('span', { classe: 'text-body-sm text-on-surface-variant', texto: `(${quantidade})` }),
   );
 
 function textoVazio({ comprando, filtro, temEmCasa }) {
@@ -62,7 +63,7 @@ function textoVazio({ comprando, filtro, temEmCasa }) {
  * No mercado, só aparece o que precisa ser comprado. No planejamento, o filtro escolhe entre
  * "a comprar" e "já tenho"; com os dois visíveis, cada grupo ganha um título.
  */
-export function renderizarLista(container, { itens, comprando, agrupar, filtro, indiceHistorico, acoes }) {
+export function renderizarLista(container, { itens, comprando, agrupar, filtro, indiceHistorico, indiceMelhorPreco, mercadoAtual, acoes }) {
   cache.forEach((_, id) => {
     if (!itens.some((item) => item.id === id)) cache.delete(id);
   });
@@ -76,12 +77,22 @@ export function renderizarLista(container, { itens, comprando, agrupar, filtro, 
     return;
   }
 
-  const linha = (item) => obterLinha(item, comprando, indiceHistorico, acoes);
+  const linha = (item) => obterLinha(item, comprando, { indiceHistorico, indiceMelhorPreco, mercadoAtual }, acoes);
   const comTitulos = aComprarVisiveis.length > 0 && emCasaVisiveis.length > 0;
 
-  const nosAComprar = agrupar
-    ? agruparPorCategoria(aComprarVisiveis).flatMap((grupo) => [criarCabecalhoGrupo(grupo, comprando), ...grupo.itens.map(linha)])
-    : aComprarVisiveis.map(linha);
+  // No mercado, o que já foi pego desce para o fim; o que falta pegar fica sempre no alto.
+  const ordenar = (lista) => (comprando ? pendentesPrimeiro(lista) : lista);
+
+  let nosAComprar;
+  if (agrupar) {
+    nosAComprar = agruparPorCategoria(aComprarVisiveis).flatMap((grupo) => [criarCabecalhoGrupo(grupo, comprando), ...ordenar(grupo.itens).map(linha)]);
+  } else if (comprando) {
+    const naoPegos = aComprarVisiveis.filter((item) => !estaNoCarrinho(item));
+    const pegos = aComprarVisiveis.filter(estaNoCarrinho);
+    nosAComprar = [...naoPegos.map(linha), pegos.length > 0 ? criarCabecalhoSecao('No carrinho', contarNoCarrinho(pegos)) : null, ...pegos.map(linha)];
+  } else {
+    nosAComprar = aComprarVisiveis.map(linha);
+  }
 
   sincronizarFilhos(container, [
     comTitulos ? criarCabecalhoSecao('A comprar', aComprarVisiveis.length) : null,

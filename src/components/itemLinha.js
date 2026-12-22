@@ -26,7 +26,14 @@ function criarDetalhe(item) {
   return partes.filter(Boolean).join(' · ');
 }
 
-function criarSelos(item, percentualCustoBeneficio) {
+function criarSeloMelhorPreco(melhorPreco) {
+  if (!melhorPreco) return null;
+  const valor = melhorPreco.rotulo === 'embalagem' ? formatarPreco(melhorPreco.preco) : formatarPrecoBase(melhorPreco);
+  const texto = melhorPreco.informativo ? `Menor preço: ${valor} · ${melhorPreco.mercado}` : `Mais barato no ${melhorPreco.mercado}: ${valor}`;
+  return criarElemento('span', { classe: 'badge-neutro' }, icone('storefront', 'text-sm'), texto);
+}
+
+function criarSelos(item, percentualCustoBeneficio, melhorPreco) {
   const diferenca = calcularDiferencaDoItem(item);
   return [
     estaEmCasa(item) ? criarElemento('span', { classe: 'badge-bom' }, icone('done_all', 'text-sm'), 'Já tenho em casa') : null,
@@ -36,6 +43,7 @@ function criarSelos(item, percentualCustoBeneficio) {
     diferenca !== null && Math.abs(diferenca) >= 0.005
       ? criarElemento('span', { classe: diferenca > 0 ? 'badge-alerta' : 'badge-bom' }, formatarDiferenca(diferenca))
       : null,
+    criarSeloMelhorPreco(melhorPreco),
     item.origem ? criarElemento('span', { classe: 'badge-neutro' }, icone(ICONES_ORIGEM[item.origem.tipo] ?? 'label', 'text-sm'), item.origem.nome) : null,
     item.categoria ? criarElemento('span', { classe: 'badge-neutro', texto: item.categoria }) : null,
   ];
@@ -48,7 +56,7 @@ function criarColunaPreco(item) {
       'div',
       { classe: 'shrink-0 text-right' },
       criarElemento('p', { classe: 'text-headline-sm tabular-nums', texto: formatarPreco(0) }),
-      item.preco !== null ? criarElemento('p', { classe: 'text-body-sm text-outline line-through', texto: formatarPreco(calcularSubtotalExibido(item)) }) : null,
+      item.preco !== null ? criarElemento('p', { classe: 'text-body-sm text-on-surface-variant line-through', texto: formatarPreco(calcularSubtotalExibido(item)) }) : null,
     );
   }
   const semPreco = item.preco === null && !estaNoCarrinho(item);
@@ -70,7 +78,7 @@ function criarColunaPreco(item) {
 }
 
 /** Linha do modo "planejando": toque no nome para editar; stepper e lixeira embaixo. */
-export function criarLinhaPlanejamento(item, { custoBeneficio, acoes }) {
+export function criarLinhaPlanejamento(item, { custoBeneficio, melhorPreco, acoes }) {
   const stepper = criarStepper({ valor: item.quantidade, compacto: true, aoMudar: (quantidade) => acoes.alterarQuantidade(item.id, quantidade) });
 
   return criarElemento(
@@ -86,38 +94,26 @@ export function criarLinhaPlanejamento(item, { custoBeneficio, acoes }) {
           atributos: { type: 'button', 'aria-label': `Editar ${item.nome}` },
           aoClicar: () => acoes.editar(item.id),
         },
-        criarElemento('p', { classe: 'truncate text-body-lg', texto: formatarTituloItem(item) }),
+        criarElemento('p', { classe: 'line-clamp-2 text-body-lg [overflow-wrap:anywhere]', texto: formatarTituloItem(item) }),
         criarElemento('p', { classe: 'text-body-sm text-on-surface-variant', texto: criarDetalhe(item) }),
-        criarElemento('div', { classe: 'flex flex-wrap gap-1' }, ...criarSelos(item, custoBeneficio)),
+        criarElemento('div', { classe: 'flex flex-wrap gap-1' }, ...criarSelos(item, custoBeneficio, melhorPreco)),
       ),
       criarColunaPreco(item),
     ),
     criarElemento(
       'div',
-      { classe: 'flex items-center justify-between border-t border-outline-variant pt-2' },
+      { classe: 'flex flex-wrap items-center justify-between gap-2 border-t border-outline-variant pt-2' },
       stepper.elemento,
+      // Excluir fica só no editor (toque no nome) e no desfazer: perto do "Já tenho", tocado toda hora, era fácil errar.
       criarElemento(
-        'div',
-        { classe: 'flex items-center gap-1' },
-        criarElemento(
-          'button',
-          {
-            classe: `btn min-h-12 px-3 ${estaEmCasa(item) ? 'btn-primary' : 'btn-tonal'}`,
-            atributos: { type: 'button', 'aria-pressed': String(estaEmCasa(item)) },
-            aoClicar: () => acoes.alternarEmCasa(item.id),
-          },
-          icone(estaEmCasa(item) ? 'check_circle' : 'inventory_2'),
-          'Já tenho',
-        ),
-        criarElemento(
-          'button',
-          {
-            classe: 'btn btn-ghost size-12 min-h-0 p-0 text-error',
-            atributos: { type: 'button', 'aria-label': `Remover ${item.nome}` },
-            aoClicar: () => acoes.remover(item.id),
-          },
-          icone('delete'),
-        ),
+        'button',
+        {
+          classe: `btn min-h-12 px-3 ${estaEmCasa(item) ? 'btn-primary' : 'btn-tonal'}`,
+          atributos: { type: 'button', 'aria-pressed': String(estaEmCasa(item)), 'aria-label': `Já tenho ${item.nome}`, title: 'Já tenho em casa' },
+          aoClicar: () => acoes.alternarEmCasa(item.id),
+        },
+        icone(estaEmCasa(item) ? 'check_circle' : 'inventory_2'),
+        criarElemento('span', { classe: 'max-[399px]:sr-only' }, 'Já tenho'),
       ),
     ),
   );
@@ -129,7 +125,7 @@ export function criarLinhaPlanejamento(item, { custoBeneficio, acoes }) {
  * - Sem preço: digite o valor e confirme (OK / Enter / sair do campo).
  * - No carrinho: altere preço e quantidade direto, sem abrir nada.
  */
-export function criarLinhaMercado(item, { custoBeneficio, acoes }) {
+export function criarLinhaMercado(item, { custoBeneficio, melhorPreco, acoes }) {
   const noCarrinho = estaNoCarrinho(item);
   const semPreco = !noCarrinho && item.preco === null;
   const quantidade = noCarrinho ? item.compra.quantidade : item.quantidade;
@@ -153,7 +149,7 @@ export function criarLinhaMercado(item, { custoBeneficio, acoes }) {
   const confirmar = () => {
     const valor = lerNumero(campoPreco.value);
     if (valor === null || valor <= 0) {
-      campoPreco.focus();
+      acoes.pedirPreco(item.id);
       return;
     }
     acoes.pegar(item.id, valor);
@@ -174,7 +170,8 @@ export function criarLinhaMercado(item, { custoBeneficio, acoes }) {
     }
   });
 
-  const stepper = criarStepper({ valor: quantidade, compacto: true, aoMudar: (nova) => acoes.alterarQuantidade(item.id, nova) });
+  // Antes de pegar, o espaço da linha é todo do preço (a quantidade planejada aparece no detalhe e ajusta-se depois de pegar).
+  const stepper = noCarrinho ? criarStepper({ valor: quantidade, compacto: true, aoMudar: (nova) => acoes.alterarQuantidade(item.id, nova) }) : null;
 
   const marcador = criarElemento(
     'button',
@@ -195,7 +192,7 @@ export function criarLinhaMercado(item, { custoBeneficio, acoes }) {
 
   return criarElemento(
     'li',
-    { classe: `card space-y-2 p-2 pr-3 transition ${borda} ${noCarrinho ? 'opacity-80' : ''}` },
+    { classe: `card space-y-2 p-2 pr-3 transition ${borda}` },
     criarElemento(
       'div',
       { classe: 'flex items-center gap-1' },
@@ -207,19 +204,19 @@ export function criarLinhaMercado(item, { custoBeneficio, acoes }) {
           atributos: { type: 'button', 'aria-label': `Editar ${item.nome}` },
           aoClicar: () => acoes.editar(item.id),
         },
-        criarElemento('p', { classe: `truncate text-body-lg ${noCarrinho ? 'text-outline line-through' : ''}`, texto: formatarTituloItem(item) }),
-        criarElemento('div', { classe: 'flex flex-wrap items-center gap-1' }, ...criarSelos(item, custoBeneficio), previsto),
+        criarElemento('p', { classe: `line-clamp-2 text-body-lg [overflow-wrap:anywhere] ${noCarrinho ? 'text-on-surface-variant line-through' : ''}`, texto: formatarTituloItem(item) }),
+        criarElemento('div', { classe: 'flex flex-wrap items-center gap-1' }, ...criarSelos(item, custoBeneficio, melhorPreco), previsto),
         criarElemento('p', { classe: 'text-body-sm text-on-surface-variant', texto: criarDetalhe(item) }),
       ),
       criarColunaPreco(item),
     ),
     criarElemento(
       'div',
-      { classe: 'flex items-center justify-end gap-1.5 border-t border-outline-variant pt-2' },
-      stepper.elemento,
+      { classe: 'flex flex-wrap items-center justify-end gap-1.5 border-t border-outline-variant pt-2' },
+      stepper?.elemento,
       criarElemento(
         'div',
-        { classe: 'relative min-w-0 max-w-32 flex-1' },
+        { classe: 'relative min-w-28 flex-1' },
         criarElemento('span', { classe: 'pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-label-md text-outline', texto: 'R$' }),
         campoPreco,
       ),

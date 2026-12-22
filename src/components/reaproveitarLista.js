@@ -65,7 +65,7 @@ export function iniciarReaproveitarLista({ dialog, obterRegistros, aoConfirmar }
       criarElemento(
         'div',
         { classe: 'flex items-center gap-3' },
-        criarElemento('label', { classe: 'grid size-10 shrink-0 cursor-pointer place-items-center' }, checkbox),
+        criarElemento('label', { classe: 'grid size-12 shrink-0 cursor-pointer place-items-center' }, checkbox),
         criarElemento(
           'div',
           { classe: 'min-w-0' },

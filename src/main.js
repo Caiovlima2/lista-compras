@@ -12,6 +12,7 @@ import { iniciarStatusConexao } from './components/statusConexao.js';
 import { iniciarBannerInstalar } from './components/bannerInstalar.js';
 import { iniciarRelogio } from './components/resumo.js';
 import { iniciarAbas } from './components/abas.js';
+import { iniciarTeclado } from './utils/teclado.js';
 
 const $ = (seletor) => document.querySelector(seletor);
 
@@ -25,6 +26,7 @@ iniciarTema({ botao: $('#alternar-tema'), icone: $('#icone-tema') });
 iniciarToast($('#toast'));
 iniciarStatusConexao($('#status-offline'));
 iniciarRelogio();
+iniciarTeclado();
 
 iniciarBannerInstalar({
   container: $('#banner-instalar'),

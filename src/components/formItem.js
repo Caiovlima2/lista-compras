@@ -10,8 +10,9 @@ import { lerChip, renderizarChips, selecionarChip } from './seletorChips.js';
 /**
  * Formulário usado no planejamento e no modo mercado.
  * - buscarSugestao(texto): devolve um produto conhecido (ou null) para o cartão "Último preço"
+ * - buscarCategoria(texto): devolve a categoria provável ('' se não souber); marca o chip sozinho até a pessoa escolher uma
  */
-export function iniciarFormItem({ formulario, aoAdicionar, aoDigitar, buscarSugestao }) {
+export function iniciarFormItem({ formulario, aoAdicionar, aoDigitar, buscarSugestao, buscarCategoria }) {
   const campos = formulario.elements;
   const previa = formulario.querySelector('#previa');
   const cartaoSugestao = formulario.querySelector('#sugestao-preco');
@@ -37,11 +38,39 @@ export function iniciarFormItem({ formulario, aoAdicionar, aoDigitar, buscarSuge
     categoria: lerChip(containerCategorias),
   });
 
-  const atualizarPrevia = () => {
+  // No mercado, só entra no carrinho quem tem preço; sem preço o item fica pendente na lista.
+  let comprando = false;
+  const atualizarRotulo = () => {
+    const entraNoCarrinho = comprando && lerNumero(campos.preco.value) !== null;
+    rotuloBotao.textContent = entraNoCarrinho ? 'Pôr no carrinho' : 'Adicionar à lista';
+  };
+
+  // Categoria: sugerida pelo nome até a pessoa escolher uma (mesmo "Nenhuma"); aí a escolha dela vale.
+  let categoriaManual = false;
+  let categoriaAutomatica = '';
+  containerCategorias.addEventListener('change', () => {
+    categoriaManual = true;
+    categoriaAutomatica = '';
+    atualizarPrevia();
+  });
+
+  function sugerirCategoria() {
+    if (categoriaManual) return;
+    categoriaAutomatica = campos.nome.value.trim() ? (buscarCategoria?.(campos.nome.value) ?? '') : '';
+    selecionarChip(containerCategorias, categoriaAutomatica);
+  }
+
+  function atualizarPrevia() {
+    atualizarRotulo();
     const { preco, peso, unidade } = lerFormulario();
     const base = calcularPrecoBase(preco, peso, unidade);
-    previa.textContent = base ? `Valor por ${base.rotulo}: ${formatarPrecoBase(base)}` : '';
-  };
+    previa.textContent = [
+      base ? `Valor por ${base.rotulo}: ${formatarPrecoBase(base)}` : '',
+      categoriaAutomatica ? `Categoria: ${categoriaAutomatica} (automática)` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+  }
 
   function preencher({ nome, marca, preco, peso, unidade, categoria }) {
     campos.nome.value = nome;
@@ -49,7 +78,9 @@ export function iniciarFormItem({ formulario, aoAdicionar, aoDigitar, buscarSuge
     campos.preco.value = formatarCampoPreco(preco ?? null);
     campos.peso.value = peso ? String(peso).replace('.', ',') : '';
     campos.unidade.value = unidade ?? UNIDADES[0];
-    selecionarChip(containerCategorias, categoria ?? '');
+    categoriaManual = false;
+    categoriaAutomatica = categoria ?? '';
+    selecionarChip(containerCategorias, categoriaAutomatica);
     atualizarPrevia();
     atualizarSugestao();
   }
@@ -88,6 +119,8 @@ export function iniciarFormItem({ formulario, aoAdicionar, aoDigitar, buscarSuge
 
   formulario.addEventListener('input', atualizarPrevia);
   campos.nome.addEventListener('input', () => {
+    sugerirCategoria();
+    atualizarPrevia();
     atualizarSugestao();
     aoDigitar?.();
   });
@@ -108,6 +141,8 @@ export function iniciarFormItem({ formulario, aoAdicionar, aoDigitar, buscarSuge
     limpar() {
       formulario.reset();
       stepper.definir(1);
+      categoriaManual = false;
+      categoriaAutomatica = '';
       selecionarChip(containerCategorias, '');
       atualizarPrevia();
       atualizarSugestao();
@@ -115,11 +150,12 @@ export function iniciarFormItem({ formulario, aoAdicionar, aoDigitar, buscarSuge
     },
 
     /** Ajusta textos e o bloco de detalhes conforme a fase da lista. */
-    definirModo(comprando) {
-      rotuloBotao.textContent = comprando ? 'Pôr no carrinho' : 'Adicionar à lista';
-      formulario.dataset.modo = comprando ? 'comprando' : 'planejando';
+    definirModo(emCompra) {
+      comprando = emCompra;
+      atualizarRotulo();
+      formulario.dataset.modo = emCompra ? 'comprando' : 'planejando';
       if (formulario.dataset.modoAnterior !== formulario.dataset.modo) {
-        maisDetalhes.open = !comprando;
+        maisDetalhes.open = false;
         formulario.dataset.modoAnterior = formulario.dataset.modo;
       }
     },

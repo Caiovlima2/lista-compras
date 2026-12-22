@@ -16,6 +16,9 @@ const CLASSE_RODAPE = {
  */
 export function iniciarAbas({ abas, navTopo, navRodape, aoMudar }) {
   const botoes = [];
+  // Cada aba lembra até onde foi rolada: ir a "Eventos" e voltar não manda mais para o topo da lista.
+  const rolagem = new Map();
+  let abaAtual = null;
 
   const criarBotao = (aba, classes, comIcone) => {
     const botao = criarElemento(
@@ -37,6 +40,8 @@ export function iniciarAbas({ abas, navTopo, navRodape, aoMudar }) {
   };
 
   function abrir(idAtivo) {
+    if (abaAtual) rolagem.set(abaAtual, window.scrollY);
+    abaAtual = idAtivo;
     botoes.forEach(({ id, botao, classes }) => {
       const ativo = id === idAtivo;
       botao.className = ativo ? classes.ativa : classes.inativa;
@@ -44,8 +49,9 @@ export function iniciarAbas({ abas, navTopo, navRodape, aoMudar }) {
       else botao.removeAttribute('aria-current');
     });
     abas.forEach(({ id }) => document.getElementById(`aba-${id}`).classList.toggle('hidden', id !== idAtivo));
-    window.scrollTo(0, 0);
     aoMudar(idAtivo);
+    // A tela é desenhada logo depois de aoMudar; só então a altura da página permite voltar à posição.
+    requestAnimationFrame(() => window.scrollTo(0, rolagem.get(idAtivo) ?? 0));
   }
 
   window.addEventListener('hashchange', () => abrir(abaDoEndereco()));

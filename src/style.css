@@ -165,10 +165,10 @@ body {
 }
 
 @utility chip {
-  @apply inline-flex min-h-9 cursor-pointer items-center rounded-full border border-outline-variant bg-surface-container-lowest px-4 text-label-md text-on-surface-variant transition hover:border-primary hover:text-primary;
+  @apply inline-flex min-h-12 min-w-12 cursor-pointer items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest px-4 text-label-md text-on-surface-variant transition hover:border-primary hover:text-primary;
 }
 
 /* Bottom sheet no celular, janela centralizada no desktop */
 @utility sheet {
-  @apply mx-auto mt-auto mb-0 max-h-[92dvh] w-full max-w-none overflow-y-auto rounded-t-xl bg-surface-container-lowest p-0 text-on-surface shadow-2xl backdrop:bg-black/50 md:m-auto md:max-w-lg md:rounded-xl;
+  @apply mx-auto mt-auto mb-[var(--teclado,0px)] max-h-[min(92dvh,calc(var(--altura-visivel,100dvh)-1rem))] w-full max-w-none overflow-y-auto rounded-t-xl bg-surface-container-lowest p-0 text-on-surface shadow-2xl backdrop:bg-black/50 md:m-auto md:max-w-lg md:rounded-xl;
 }

@@ -38,5 +38,16 @@ export function enviarParaLista(entradas) {
     mostrarToast({ mensagem: 'Esses itens já estão na sua lista' });
     return;
   }
-  aplicarComDesfazer(montarMensagem(resultado), { itens: resultado.itens, planejando: true });
+  const idsAntes = new Set(estado.itens.map((item) => item.id));
+  const idsNovos = new Set(resultado.itens.filter((item) => !idsAntes.has(item.id)).map((item) => item.id));
+  const antesDosSomados = new Map(resultado.detalhes.map(({ antes }) => [antes.id, antes]));
+
+  aplicarComDesfazer(
+    montarMensagem(resultado),
+    { itens: resultado.itens, planejando: true },
+    // Desfaz só o que esta ação fez (tira o que entrou e devolve a quantidade somada), sem apagar o que mudou depois.
+    () => ({ itens: estado.itens.filter((item) => !idsNovos.has(item.id)).map((item) => antesDosSomados.get(item.id) ?? item) }),
+  );
+  // Leva para a lista, onde os itens acabaram de entrar (o aviso com "Desfazer" continua na tela).
+  location.hash = 'lista';
 }

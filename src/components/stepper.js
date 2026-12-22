@@ -8,9 +8,10 @@ const formatarValor = (valor) => String(valor).replace('.', ',');
  * Dispara um evento "input" ao mudar, para formulários atualizarem prévias.
  */
 export function criarStepper({ valor = 1, minimo = 1, passo = 1, nome, rotulo = 'Quantidade', compacto = false, aoMudar }) {
+  // O círculo desenhado é de 36/40 px, mas a área de toque do botão tem 48 px (polegar, uma mão só, com pressa).
   const tamanho = compacto ? 'size-9' : 'size-10';
   const campo = criarElemento('input', {
-    classe: `${compacto ? 'w-9' : 'w-11'} rounded-md bg-transparent text-center text-body-lg font-bold tabular-nums outline-none focus:bg-surface-container-lowest`,
+    classe: `h-12 w-12 rounded-md bg-transparent text-center text-body-lg font-bold tabular-nums outline-none focus:bg-surface-container-lowest`,
     atributos: { type: 'text', inputmode: 'decimal', name: nome, value: formatarValor(valor), 'aria-label': rotulo },
   });
 
@@ -20,10 +21,16 @@ export function criarStepper({ valor = 1, minimo = 1, passo = 1, nome, rotulo = 
     criarElemento(
       'button',
       {
-        classe: `${tamanho} grid shrink-0 cursor-pointer place-items-center rounded-full bg-surface-container-lowest text-on-surface shadow-sm transition active:scale-95 disabled:cursor-not-allowed disabled:opacity-35`,
+        classe: 'group grid size-12 shrink-0 cursor-pointer place-items-center text-on-surface disabled:cursor-not-allowed',
         atributos: { type: 'button', 'aria-label': descricao },
       },
-      icone(simbolo, 'text-xl'),
+      criarElemento(
+        'span',
+        {
+          classe: `${tamanho} grid place-items-center rounded-full bg-surface-container-lowest shadow-sm transition group-active:scale-95 group-disabled:opacity-35`,
+        },
+        icone(simbolo, 'text-xl'),
+      ),
     );
 
   const menos = botao('remove', `Diminuir ${rotulo.toLowerCase()}`);
@@ -57,7 +64,7 @@ export function criarStepper({ valor = 1, minimo = 1, passo = 1, nome, rotulo = 
 
   const elemento = criarElemento(
     'div',
-    { classe: 'inline-flex items-center gap-1 rounded-xl border border-outline-variant bg-surface-container p-1' },
+    { classe: 'inline-flex items-center rounded-xl border border-outline-variant bg-surface-container' },
     menos,
     campo,
     mais,

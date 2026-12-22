@@ -1,5 +1,6 @@
 import { chaveDoItem, criarItem } from '../domain/item.js';
 import {
+  buscarCategoria,
   buscarSugestao,
   calcularComparativoMensal,
   criarRegistroHistorico,
@@ -8,9 +9,10 @@ import {
   listarSugestoesFrequentes,
   ordenarRegistrosRecentes,
 } from '../domain/historico.js';
-import { calcularEconomia, calcularCustoBeneficio, criarIndiceHistorico } from '../domain/economia.js';
+import { calcularEconomia, calcularCustoBeneficio, criarIndiceHistorico, criarIndiceMelhorPreco } from '../domain/economia.js';
 import {
   FILTROS,
+  calcularTotalNoCarrinho,
   contarNoCarrinho,
   definirEmCasa,
   encontrarDuplicado,
@@ -18,6 +20,7 @@ import {
   estaNoCarrinho,
   itensAComprar,
   itensEmCasa,
+  reinserirNaPosicao,
   somarQuantidade,
 } from '../domain/lista.js';
 import { criarSessaoPlanejando, estaComprando, iniciarCompra } from '../domain/sessao.js';
@@ -36,6 +39,7 @@ import { renderizarHistorico } from '../components/historico.js';
 import { renderizarComparativo } from '../components/comparativo.js';
 import { iniciarFormItem, renderizarSugestoes } from '../components/formItem.js';
 import { mostrarAvisoDuplicado, ocultarAvisoDuplicado } from '../components/avisoDuplicado.js';
+import { configurarFechamento, abrirSheet } from '../components/sheet.js';
 import { iniciarSheetMercado } from '../components/sheetMercado.js';
 import { iniciarSheetEditarItem } from '../components/sheetEditarItem.js';
 import { iniciarSheetFinalizar } from '../components/sheetFinalizar.js';
@@ -48,6 +52,7 @@ const $ = (seletor) => document.querySelector(seletor);
 
 // Cálculos sobre o histórico: só refeitos quando o histórico muda (e não a cada toque na lista).
 const indiceDoHistorico = memorizar(criarIndiceHistorico);
+const indiceDeMelhorPreco = memorizar(criarIndiceMelhorPreco);
 const registroMaisRecente = memorizar((registros) => ordenarRegistrosRecentes(registros)[0]);
 const comparativoMensal = memorizar(calcularComparativoMensal);
 const sugestoesFrequentes = memorizar((registros) => listarSugestoesFrequentes(registros));
@@ -82,6 +87,29 @@ export function iniciarAbaLista() {
   };
 
   /* ---------- Adicionar itens ---------- */
+  // No planejamento o formulário fica na página. No mercado ele sai do fluxo e abre num sheet pelo botão "+ Item",
+  // para a lista (e não o formulário) ocupar a primeira tela.
+  const sheetAdicionar = $('#sheet-adicionar');
+  const slotForm = $('#slot-form');
+  const classesCartao = ['card', 'p-4'];
+  let formNoSheet = false;
+
+  function abrirAdicionar() {
+    formNoSheet = true;
+    elementos.secaoForm.classList.remove(...classesCartao, 'hidden');
+    slotForm.append(elementos.secaoForm);
+    abrirSheet(sheetAdicionar);
+    elementos.formItem.elements.nome.focus();
+  }
+
+  function devolverFormulario() {
+    formNoSheet = false;
+    elementos.secaoForm.classList.add(...classesCartao);
+    elementos.secaoLista.before(elementos.secaoForm);
+    ocultarAvisoDuplicado(elementos.avisoDuplicado);
+    renderizar();
+  }
+
   function criarItemDaEntrada(dados) {
     const item = criarItem(dados);
     // No mercado, informar o preço já coloca o item no carrinho.
@@ -89,20 +117,23 @@ export function iniciarAbaLista() {
     return item;
   }
 
-  function depoisDeAdicionar() {
+  function depoisDeAdicionar(nome) {
     ocultarAvisoDuplicado(elementos.avisoDuplicado);
     formItem.limpar();
     if (comprando()) vibrar();
+    // No mercado o formulário está num sheet: fecha ao adicionar, para a lista voltar à tela.
+    if (formNoSheet) sheetAdicionar.close();
+    mostrarToast({ mensagem: `"${nome}" adicionado` });
   }
 
   function adicionarItem(dados) {
     atualizarEstado({ itens: [...estado.itens, criarItemDaEntrada(dados)] });
-    depoisDeAdicionar();
+    depoisDeAdicionar(dados.nome);
   }
 
   function somarAoExistente(existente, quantidade) {
     atualizarEstado({ itens: trocarItem(existente.id, (item) => somarQuantidade(item, quantidade)) });
-    depoisDeAdicionar();
+    depoisDeAdicionar(existente.nome);
   }
 
   function tentarAdicionar(dados) {
@@ -146,21 +177,34 @@ export function iniciarAbaLista() {
     const item = buscarItem(id);
 
     if (estaNoCarrinho(item)) {
-      aplicarComDesfazer(`"${item.nome}" saiu do carrinho`, { itens: trocarItem(id, (atual) => ({ ...atual, compra: null })) });
+      aplicarComDesfazer(
+        `"${item.nome}" saiu do carrinho`,
+        { itens: trocarItem(id, (atual) => ({ ...atual, compra: null })) },
+        // Só este item volta ao carrinho; o que foi marcado depois continua como está.
+        () => ({ itens: trocarItem(id, (atual) => ({ ...atual, compra: item.compra })) }),
+      );
     } else if (item.preco !== null) {
       pegar(id, item.preco);
     } else {
-      // Sem preço, não dá para assumir: leva direto ao campo para digitar.
-      document.querySelector(`[data-preco-id="${id}"]`)?.focus();
+      pedirPreco(id);
     }
+  }
+
+  // Sem preço, não dá para assumir: leva ao campo e avisa o que falta (antes não acontecia nada visível).
+  function pedirPreco(id) {
+    const item = buscarItem(id);
+    document.querySelector(`[data-preco-id="${id}"]`)?.focus();
+    mostrarToast({ mensagem: `Digite o preço de "${item.nome}" para pegar` });
   }
 
   function alternarEmCasa(id) {
     const item = buscarItem(id);
     const emCasa = !estaEmCasa(item);
-    aplicarComDesfazer(emCasa ? `"${item.nome}" já está em casa` : `"${item.nome}" voltou para a lista de compra`, {
-      itens: trocarItem(id, (atual) => definirEmCasa(atual, emCasa)),
-    });
+    aplicarComDesfazer(
+      emCasa ? `"${item.nome}" já está em casa` : `"${item.nome}" voltou para a lista de compra`,
+      { itens: trocarItem(id, (atual) => definirEmCasa(atual, emCasa)) },
+      () => ({ itens: trocarItem(id, (atual) => ({ ...definirEmCasa(atual, !emCasa), compra: item.compra })) }),
+    );
   }
 
   const alterarPrecoCompra = (id, preco) =>
@@ -168,7 +212,12 @@ export function iniciarAbaLista() {
 
   const removerItem = (id) => {
     const item = buscarItem(id);
-    aplicarComDesfazer(`"${item.nome}" removido`, { itens: estado.itens.filter((atual) => atual.id !== id) });
+    const indice = estado.itens.indexOf(item);
+    aplicarComDesfazer(
+      `"${item.nome}" removido`,
+      { itens: estado.itens.filter((atual) => atual.id !== id) },
+      () => ({ itens: reinserirNaPosicao(estado.itens, item, indice) }),
+    );
   };
 
   function salvarEdicao(id, { preco, quantidade, ...resto }) {
@@ -185,7 +234,8 @@ export function iniciarAbaLista() {
   /* ---------- Fluxo da compra ---------- */
   const comecarCompra = () => sheetMercado.abrir(mercadosRecentes(estado.registros));
 
-  const voltarAPlanejar = () => atualizarEstado({ sessao: criarSessaoPlanejando() });
+  // Zera o mercado e o cronômetro: por isso oferece "Desfazer" (a sessão anterior volta inteira).
+  const voltarAPlanejar = () => aplicarComDesfazer('Voltou a planejar', { sessao: criarSessaoPlanejando() });
 
   const abrirFinalizacao = () => {
     const economia = calcularEconomia(estado.itens, indiceDoHistorico(estado.registros));
@@ -199,18 +249,35 @@ export function iniciarAbaLista() {
     const economia = calcularEconomia(estado.itens, indiceDoHistorico(estado.registros));
     const registro = criarRegistroHistorico(noCarrinho, { mercado: estado.sessao.mercado, inicio: estado.sessao.inicio, economia });
 
-    atualizarEstado({
-      registros: [...estado.registros, registro],
-      itens: estado.itens.filter((item) => !estaNoCarrinho(item)),
-      sessao: criarSessaoPlanejando(),
-    });
+    const sessaoAnterior = estado.sessao;
+    const posicoes = new Map(estado.itens.map((item, indice) => [item.id, indice]));
+    aplicarComDesfazer(
+      'Compra salva no histórico',
+      {
+        registros: [...estado.registros, registro],
+        itens: estado.itens.filter((item) => !estaNoCarrinho(item)),
+        sessao: criarSessaoPlanejando(),
+      },
+      // Tira só esta compra do histórico, devolve os itens ao carrinho (nas posições de antes) e retoma o mercado.
+      () => ({
+        registros: estado.registros.filter((atual) => atual.id !== registro.id),
+        itens: noCarrinho.reduce((itens, item) => reinserirNaPosicao(itens, item, posicoes.get(item.id)), estado.itens),
+        sessao: comprando() ? estado.sessao : sessaoAnterior,
+      }),
+    );
     vibrar([30, 40, 30]);
-    mostrarToast({ mensagem: 'Compra salva no histórico' });
   }
 
   /* ---------- Histórico ---------- */
-  const excluirRegistro = (id) =>
-    aplicarComDesfazer('Lista salva excluída', { registros: estado.registros.filter((registro) => registro.id !== id) });
+  function excluirRegistro(id) {
+    const registro = estado.registros.find((atual) => atual.id === id);
+    const indice = estado.registros.indexOf(registro);
+    aplicarComDesfazer(
+      'Lista salva excluída',
+      { registros: estado.registros.filter((atual) => atual.id !== id) },
+      () => ({ registros: reinserirNaPosicao(estado.registros, registro, indice) }),
+    );
+  }
 
   function aplicarListaCopiada({ itens, modo }) {
     const substituir = modo === MODOS.SUBSTITUIR;
@@ -231,7 +298,7 @@ export function iniciarAbaLista() {
     const emCasa = itensEmCasa(estado.itens);
     const filtro = emCasa.length === 0 ? FILTROS.TODOS : estado.filtro;
 
-    renderizarResumo(elementos.resumo, { itens: aComprar, emCasa: emCasa.length, sessao: estado.sessao, comprando: emCompra, economia });
+    renderizarResumo(elementos.resumo, { itens: aComprar, emCasa: emCasa.length, sessao: estado.sessao, comprando: emCompra, economia, aoVoltar: voltarAPlanejar });
     renderizarHeroVazio(elementos.heroVazio, {
       visivel: mostrarHero,
       ultimoRegistro,
@@ -243,14 +310,17 @@ export function iniciarAbaLista() {
       comprando: emCompra,
       visivel: naAbaLista && (emCompra || !mostrarHero),
       aoComecar: comecarCompra,
+      total: calcularTotalNoCarrinho(aComprar),
       aoFinalizar: abrirFinalizacao,
-      aoVoltar: voltarAPlanejar,
+      aoAdicionar: abrirAdicionar,
     });
 
-    elementos.secaoForm.classList.toggle('hidden', mostrarHero);
+    elementos.secaoForm.classList.toggle('hidden', mostrarHero || (emCompra && !formNoSheet));
     elementos.secaoLista.classList.toggle('hidden', mostrarHero);
     elementos.tituloForm.textContent = emCompra ? 'Adição rápida no corredor' : 'Novo item';
     elementos.tituloLista.textContent = emCompra ? `No mercado · ${contarNoCarrinho(aComprar)}/${aComprar.length}` : 'Lista atual';
+    // Usar uma lista anterior troca ou soma a lista inteira: no corredor só atrapalharia (e ocupa a primeira tela).
+    elementos.usarAnterior.classList.toggle('hidden', emCompra);
     elementos.alternarAgrupar.checked = Boolean(estado.preferencias.agrupar);
     formItem.definirModo(emCompra);
 
@@ -267,7 +337,9 @@ export function iniciarAbaLista() {
       agrupar: Boolean(estado.preferencias.agrupar),
       filtro,
       indiceHistorico,
-      acoes: { alterarQuantidade, alternarCarrinho, alternarEmCasa, alterarPrecoCompra, pegar, editar: (id) => sheetEditar.abrir(buscarItem(id)), remover: removerItem },
+      indiceMelhorPreco: indiceDeMelhorPreco(estado.registros),
+      mercadoAtual: emCompra ? estado.sessao.mercado : '',
+      acoes: { alterarQuantidade, alternarCarrinho, pedirPreco, alternarEmCasa, alterarPrecoCompra, pegar, editar: (id) => sheetEditar.abrir(buscarItem(id)), remover: removerItem },
     });
 
     const naLista = new Set(estado.itens.map(chaveDoItem));
@@ -295,6 +367,8 @@ export function iniciarAbaLista() {
     aoAdicionar: tentarAdicionar,
     aoDigitar: () => ocultarAvisoDuplicado(elementos.avisoDuplicado),
     buscarSugestao: (texto) => buscarSugestao(itensConhecidos(estado.registros), texto),
+    // A lista atual vem por último: o que a pessoa classificou há pouco vale mais que o histórico antigo.
+    buscarCategoria: (texto) => buscarCategoria([...itensConhecidos(estado.registros), ...estado.itens], texto),
   });
 
   const sheetMercado = iniciarSheetMercado({
@@ -308,6 +382,9 @@ export function iniciarAbaLista() {
     aoExcluir: removerItem,
     obterCustoBeneficio: (item) => calcularCustoBeneficio(item, indiceDoHistorico(estado.registros)),
   });
+
+  configurarFechamento(sheetAdicionar);
+  sheetAdicionar.addEventListener('close', devolverFormulario);
 
   const sheetFinalizar = iniciarSheetFinalizar({ dialog: $('#sheet-finalizar'), aoConfirmar: finalizarCompra });
 

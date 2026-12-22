@@ -15,13 +15,10 @@ function criarSeloVariacao(variacao) {
 }
 
 export function renderizarComparativo(container, meses) {
+  // Sem compras finalizadas não há o que comparar: a seção some em vez de ocupar a tela com um aviso vazio.
+  container.closest('section')?.classList.toggle('hidden', meses.length === 0);
   if (meses.length === 0) {
-    container.replaceChildren(
-      criarElemento('li', {
-        classe: 'rounded-lg border border-dashed border-outline-variant p-6 text-center text-on-surface-variant',
-        texto: 'Finalize compras para ver a evolução mês a mês.',
-      }),
-    );
+    container.replaceChildren();
     return;
   }
 

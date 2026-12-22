@@ -31,7 +31,7 @@ function resumoPlanejando(itens, emCasa) {
   );
 }
 
-function resumoComprando(itens, sessao, economia) {
+function resumoComprando(itens, sessao, economia, aoVoltar) {
   const noCarrinho = contarNoCarrinho(itens);
   const porcentagem = itens.length ? Math.round((noCarrinho / itens.length) * 100) : 0;
   const diferenca = calcularDiferenca(itens);
@@ -74,6 +74,15 @@ function resumoComprando(itens, sessao, economia) {
         icone('timer', 'text-base'),
         criarElemento('span', { texto: formatarCronometro(Date.now() - new Date(sessao.inicio).getTime()), atributos: { 'data-cronometro': sessao.inicio } }),
       ),
+      criarElemento(
+        'button',
+        {
+          classe: 'btn btn-ghost -mr-2 size-12 min-h-0 shrink-0 p-0',
+          atributos: { type: 'button', 'aria-label': 'Voltar a planejar', title: 'Voltar a planejar' },
+          aoClicar: aoVoltar,
+        },
+        icone('edit_note'),
+      ),
     ),
     criarElemento(
       'div',
@@ -106,9 +115,9 @@ function resumoComprando(itens, sessao, economia) {
 }
 
 /** `itens` são só os que precisam ser comprados; `emCasa` é quantos já existem na despensa. */
-export function renderizarResumo(container, { itens, emCasa, sessao, comprando, economia }) {
+export function renderizarResumo(container, { itens, emCasa, sessao, comprando, economia, aoVoltar }) {
   container.classList.toggle('hidden', !comprando && itens.length === 0 && emCasa === 0);
-  container.replaceChildren(comprando ? resumoComprando(itens, sessao, economia) : resumoPlanejando(itens, emCasa));
+  container.replaceChildren(comprando ? resumoComprando(itens, sessao, economia, aoVoltar) : resumoPlanejando(itens, emCasa));
 }
 
 /** Atualiza o cronômetro do modo mercado a cada segundo. */

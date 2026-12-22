@@ -54,7 +54,17 @@ export const calcularMetaDoCarrinho = (itens) =>
     subtotalPrevisto,
   );
 
+/** Mantém a ordem, mas leva os itens já no carrinho para o fim: o que falta pegar fica sempre no alto da tela. */
+export const pendentesPrimeiro = (itens) => [...itens.filter((item) => !estaNoCarrinho(item)), ...itens.filter(estaNoCarrinho)];
+
 export const contarPendentes = (itens) => itens.filter((item) => !estaNoCarrinho(item)).length;
+
+/** Devolve `elemento` à posição `indice` da lista (usado por "Desfazer" depois de remover). Não duplica se já estiver lá. */
+export function reinserirNaPosicao(lista, elemento, indice) {
+  if (lista.some((atual) => atual.id === elemento.id)) return lista;
+  const posicao = Math.min(Math.max(indice, 0), lista.length);
+  return [...lista.slice(0, posicao), elemento, ...lista.slice(posicao)];
+}
 
 /** Procura na lista um item igual (mesmo nome e marca) ao que está sendo adicionado. */
 export const encontrarDuplicado = (itens, novo) => itens.find((item) => chaveDoItem(item) === chaveDoItem(novo));
