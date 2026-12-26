@@ -4,6 +4,8 @@ import { vibrar } from '../utils/vibracao.js';
 const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
 const INTERVALO_LEITURA = 200;
 const TEMPO_PARA_SUGERIR_DIGITAR = 8000;
+const ZOOM_DESEJADO = 2; // deixa ler de mais longe: de muito perto, a câmera não consegue focar
+const VIDEO = { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1080 } };
 
 const ERROS = {
   bloqueada: {
@@ -44,6 +46,21 @@ export function iniciarCamera({ dialog, aoLer, aoDigitar }) {
   let proximaLeitura = null;
   let relogioDica = null;
   let lanternaLigada = false;
+  let ajustes = {}; // foco e zoom; vão junto com a lanterna para um não desfazer o outro
+
+  /** Foco contínuo e um pouco de zoom, só no que o aparelho disser que aceita. */
+  async function ajustarImagem(trilha) {
+    const aceita = trilha.getCapabilities?.() ?? {};
+    ajustes = {};
+    if (aceita.focusMode?.includes('continuous')) ajustes.focusMode = 'continuous';
+    if (aceita.zoom) ajustes.zoom = Math.min(Math.max(ZOOM_DESEJADO, aceita.zoom.min), aceita.zoom.max);
+    if (!Object.keys(ajustes).length) return;
+    try {
+      await trilha.applyConstraints({ advanced: [ajustes] });
+    } catch {
+      ajustes = {}; // a câmera continua funcionando como veio
+    }
+  }
 
   function desligar() {
     sessao += 1;
@@ -90,7 +107,7 @@ export function iniciarCamera({ dialog, aoLer, aoDigitar }) {
     lanterna.setAttribute('aria-pressed', 'false');
 
     try {
-      const novoFluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      const novoFluxo = await navigator.mediaDevices.getUserMedia({ video: VIDEO, audio: false });
       if (atual !== sessao) {
         novoFluxo.getTracks().forEach((trilha) => trilha.stop());
         return;
@@ -98,6 +115,8 @@ export function iniciarCamera({ dialog, aoLer, aoDigitar }) {
       fluxo = novoFluxo;
       video.srcObject = fluxo;
       await video.play();
+      if (atual !== sessao) return;
+      await ajustarImagem(fluxo.getVideoTracks()[0]);
       if (atual !== sessao) return;
 
       lanterna.classList.toggle('hidden', !fluxo.getVideoTracks()[0].getCapabilities?.().torch);
@@ -111,7 +130,7 @@ export function iniciarCamera({ dialog, aoLer, aoDigitar }) {
 
   lanterna.addEventListener('click', async () => {
     try {
-      await fluxo?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: !lanternaLigada }] });
+      await fluxo?.getVideoTracks()[0].applyConstraints({ advanced: [{ ...ajustes, torch: !lanternaLigada }] });
       lanternaLigada = !lanternaLigada;
       lanterna.setAttribute('aria-pressed', String(lanternaLigada));
     } catch {
