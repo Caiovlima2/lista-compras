@@ -1,0 +1,140 @@
+import { normalizarCodigo } from '../domain/produto.js';
+import { vibrar } from '../utils/vibracao.js';
+
+const FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+const INTERVALO_LEITURA = 200;
+const TEMPO_PARA_SUGERIR_DIGITAR = 8000;
+
+const ERROS = {
+  bloqueada: {
+    titulo: 'A câmera está bloqueada',
+    texto: 'Libere a câmera nas configurações do navegador, ou digite o número que fica embaixo das barras.',
+  },
+  indisponivel: {
+    titulo: 'Não deu para abrir a câmera',
+    texto: 'Feche outros apps que usam a câmera, ou digite o número que fica embaixo das barras.',
+  },
+};
+
+/** O leitor nativo existe no Chrome para Android e no Samsung Internet; no iPhone, não. */
+export async function leitorDisponivel() {
+  if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) return false;
+  try {
+    const suportados = await window.BarcodeDetector.getSupportedFormats();
+    return suportados.includes('ean_13');
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Tela da câmera. Lê um código e fecha.
+ * - aoLer(codigo): código já conferido
+ * - aoDigitar(): a pessoa preferiu digitar
+ */
+export function iniciarCamera({ dialog, aoLer, aoDigitar }) {
+  const video = dialog.querySelector('video');
+  const area = dialog.querySelector('#camera-area');
+  const erro = dialog.querySelector('#camera-erro');
+  const dica = dialog.querySelector('#camera-dica');
+  const lanterna = dialog.querySelector('#camera-lanterna');
+
+  let sessao = 0; // muda a cada abertura e fechamento: descarta o que chegar atrasado
+  let fluxo = null;
+  let proximaLeitura = null;
+  let relogioDica = null;
+  let lanternaLigada = false;
+
+  function desligar() {
+    sessao += 1;
+    clearTimeout(proximaLeitura);
+    clearTimeout(relogioDica);
+    fluxo?.getTracks().forEach((trilha) => trilha.stop());
+    fluxo = null;
+    video.srcObject = null;
+  }
+
+  function mostrarErro({ titulo, texto }) {
+    desligar();
+    erro.querySelector('[data-titulo]').textContent = titulo;
+    erro.querySelector('[data-texto]').textContent = texto;
+    erro.classList.remove('hidden');
+    area.classList.add('hidden');
+  }
+
+  async function ler(detector, atual) {
+    try {
+      const lidos = await detector.detect(video);
+      if (atual !== sessao) return;
+      const codigo = lidos.map(({ rawValue, format }) => normalizarCodigo(rawValue, format)).find(Boolean);
+      if (codigo) {
+        dialog.close();
+        vibrar();
+        aoLer(codigo);
+        return;
+      }
+    } catch {
+      // Um quadro que não pôde ser lido não é problema: tenta o próximo.
+    }
+    if (atual === sessao) proximaLeitura = setTimeout(() => ler(detector, atual), INTERVALO_LEITURA);
+  }
+
+  async function ligar() {
+    desligar();
+    const atual = sessao;
+    erro.classList.add('hidden');
+    area.classList.remove('hidden');
+    dica.classList.add('invisible');
+    lanterna.classList.add('hidden');
+    lanternaLigada = false;
+    lanterna.setAttribute('aria-pressed', 'false');
+
+    try {
+      const novoFluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+      if (atual !== sessao) {
+        novoFluxo.getTracks().forEach((trilha) => trilha.stop());
+        return;
+      }
+      fluxo = novoFluxo;
+      video.srcObject = fluxo;
+      await video.play();
+      if (atual !== sessao) return;
+
+      lanterna.classList.toggle('hidden', !fluxo.getVideoTracks()[0].getCapabilities?.().torch);
+      relogioDica = setTimeout(() => dica.classList.remove('invisible'), TEMPO_PARA_SUGERIR_DIGITAR);
+      ler(new window.BarcodeDetector({ formats: FORMATOS }), atual);
+    } catch (falha) {
+      if (atual !== sessao) return;
+      mostrarErro(falha?.name === 'NotAllowedError' ? ERROS.bloqueada : ERROS.indisponivel);
+    }
+  }
+
+  lanterna.addEventListener('click', async () => {
+    try {
+      await fluxo?.getVideoTracks()[0].applyConstraints({ advanced: [{ torch: !lanternaLigada }] });
+      lanternaLigada = !lanternaLigada;
+      lanterna.setAttribute('aria-pressed', String(lanternaLigada));
+    } catch {
+      lanterna.classList.add('hidden');
+    }
+  });
+
+  dialog.querySelector('[data-fechar]').addEventListener('click', () => dialog.close());
+  dialog.querySelector('#camera-digitar').addEventListener('click', () => {
+    dialog.close();
+    aoDigitar();
+  });
+  // Vale para o botão Fechar, o "voltar" do Android e a leitura concluída.
+  dialog.addEventListener('close', desligar);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden' && dialog.open) dialog.close();
+  });
+
+  return {
+    abrir() {
+      document.activeElement?.blur();
+      dialog.showModal();
+      ligar();
+    },
+  };
+}

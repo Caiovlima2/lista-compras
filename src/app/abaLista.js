@@ -1,6 +1,7 @@
 import { chaveDoItem, criarItem } from '../domain/item.js';
 import {
   buscarCategoria,
+  buscarPorCodigoNoHistorico,
   buscarSugestao,
   calcularComparativoMensal,
   criarRegistroHistorico,
@@ -16,6 +17,7 @@ import {
   contarNoCarrinho,
   definirEmCasa,
   encontrarDuplicado,
+  encontrarPorCodigo,
   estaEmCasa,
   estaNoCarrinho,
   itensAComprar,
@@ -24,8 +26,11 @@ import {
   somarQuantidade,
 } from '../domain/lista.js';
 import { criarSessaoPlanejando, estaComprando, iniciarCompra } from '../domain/sessao.js';
+import { mesmoProduto } from '../domain/produto.js';
+import { RESULTADOS } from '../services/produtos.js';
 import { UNIDADE_PADRAO } from '../utils/calculos.js';
 import { memorizar } from '../utils/memorizar.js';
+import { formatarQuantidade, formatarTituloItem } from '../utils/formatadores.js';
 import { manterTelaLigada } from '../utils/telaLigada.js';
 import { vibrar } from '../utils/vibracao.js';
 
@@ -39,6 +44,7 @@ import { renderizarHistorico } from '../components/historico.js';
 import { renderizarComparativo } from '../components/comparativo.js';
 import { iniciarFormItem, renderizarSugestoes } from '../components/formItem.js';
 import { mostrarAvisoDuplicado, ocultarAvisoDuplicado } from '../components/avisoDuplicado.js';
+import { iniciarLeitorCodigo } from '../components/leitorCodigo.js';
 import { configurarFechamento, abrirSheet } from '../components/sheet.js';
 import { iniciarSheetMercado } from '../components/sheetMercado.js';
 import { iniciarSheetEditarItem } from '../components/sheetEditarItem.js';
@@ -107,6 +113,8 @@ export function iniciarAbaLista() {
     elementos.secaoForm.classList.add(...classesCartao);
     elementos.secaoLista.before(elementos.secaoForm);
     ocultarAvisoDuplicado(elementos.avisoDuplicado);
+    leitor.cancelar();
+    if (!elementos.formItem.elements.nome.value.trim()) codigoAtual = '';
     renderizar();
   }
 
@@ -117,8 +125,18 @@ export function iniciarAbaLista() {
     return item;
   }
 
+  /** O total (o que já havia mais o novo) vai para o carrinho. */
+  function porNoCarrinho(item, quantidade, preco) {
+    const total = (estaNoCarrinho(item) ? item.compra.quantidade : item.quantidade) + quantidade;
+    const compra = { preco, quantidade: total };
+    return estaNoCarrinho(item) ? { compra } : { quantidade: total, compra };
+  }
+
   function depoisDeAdicionar(nome) {
     ocultarAvisoDuplicado(elementos.avisoDuplicado);
+    leitor.cancelar();
+    preenchidoPeloCodigo = false;
+    codigoAtual = '';
     formItem.limpar();
     if (comprando()) vibrar();
     // No mercado o formulário está num sheet: fecha ao adicionar, para a lista voltar à tela.
@@ -131,8 +149,18 @@ export function iniciarAbaLista() {
     depoisDeAdicionar(dados.nome);
   }
 
-  function somarAoExistente(existente, quantidade) {
-    atualizarEstado({ itens: trocarItem(existente.id, (item) => somarQuantidade(item, quantidade)) });
+  function somarAoExistente(existente, { quantidade, preco, codigo }) {
+    atualizarEstado({
+      itens: trocarItem(existente.id, (item) => {
+        // No mercado, preço informado põe o item no carrinho com esse preço (como ao adicionar um item novo).
+        const somado =
+          comprando() && preco !== null
+            ? { ...definirEmCasa(item, false), ...porNoCarrinho(item, quantidade, preco) }
+            : somarQuantidade(item, quantidade);
+        // O item antigo, sem código, passa a ser reconhecido no próximo escaneamento.
+        return codigo ? { ...somado, codigo } : somado;
+      }),
+    });
     depoisDeAdicionar(existente.nome);
   }
 
@@ -144,13 +172,14 @@ export function iniciarAbaLista() {
     mostrarAvisoDuplicado(elementos.avisoDuplicado, {
       nome: existente.nome,
       quantidadeTotal: quantidadeAtual + dados.quantidade,
-      aoSomar: () => somarAoExistente(existente, dados.quantidade),
+      aoSomar: () => somarAoExistente(existente, dados),
       aoManterSeparado: () => adicionarItem(dados),
     });
   }
 
-  function adicionarSugestao({ nome, marca, preco, peso, unidade, categoria }) {
+  function adicionarSugestao({ nome, marca, preco, peso, unidade, categoria, codigo }) {
     tentarAdicionar({
+      codigo,
       nome,
       marca: marca ?? '',
       preco: preco ?? null,
@@ -159,6 +188,73 @@ export function iniciarAbaLista() {
       unidade: unidade ?? UNIDADE_PADRAO,
       categoria: categoria ?? '',
     });
+  }
+
+  /* ---------- Código de barras ---------- */
+  // Código que acompanha o que está no formulário, até o item ser salvo.
+  let codigoAtual = '';
+  let nomeDoCodigo = ''; // nome que veio junto com o código ('' se a pessoa é quem vai preencher)
+  const sheetCarrinho = $('#sheet-carrinho');
+  let itemDoCarrinho = null;
+
+  const linhaDoItem = (id) => document.querySelector(`[data-item-id="${id}"]`);
+  // A tela é redesenhada depois do evento atual (e do fechamento do sheet): só então a linha está no lugar.
+  const aposRedesenhar = (acao) => setTimeout(acao, 0);
+
+  function somarMaisUm() {
+    const item = buscarItem(itemDoCarrinho);
+    sheetCarrinho.close();
+    if (!item) return;
+    atualizarEstado({ itens: trocarItem(item.id, (atual) => somarQuantidade(atual, 1)) });
+    vibrar();
+    mostrarToast({ mensagem: `Mais um de "${item.nome}"` });
+  }
+
+  /** O item lido já está na lista: mostra o que existe, sem criar outro. */
+  function mostrarItemDaLista(item) {
+    if (formNoSheet) sheetAdicionar.close();
+
+    if (estaNoCarrinho(item)) {
+      itemDoCarrinho = item.id;
+      $('#carrinho-nome').textContent = formatarTituloItem(item);
+      $('#carrinho-somar').textContent = `Somar (total: ${formatarQuantidade(item.compra.quantidade + 1)})`;
+      abrirSheet(sheetCarrinho);
+      return;
+    }
+
+    if (comprando()) {
+      const estavaEmCasa = estaEmCasa(item);
+      if (estavaEmCasa) atualizarEstado({ itens: trocarItem(item.id, (atual) => definirEmCasa(atual, false)) });
+      aposRedesenhar(() => document.querySelector(`[data-preco-id="${item.id}"]`)?.focus());
+      mostrarToast({
+        mensagem: estavaEmCasa ? `"${item.nome}" estava como "Já tenho" e voltou para a compra` : `"${item.nome}" já estava na lista. Digite o preço.`,
+      });
+      return;
+    }
+
+    if (estado.filtro !== FILTROS.TODOS) atualizarEstado({ filtro: FILTROS.TODOS });
+    aposRedesenhar(() => linhaDoItem(item.id)?.scrollIntoView({ block: 'center' }));
+    mostrarToast({ mensagem: estaEmCasa(item) ? `"${item.nome}" já está marcado como "Já tenho"` : `"${item.nome}" já está na lista` });
+  }
+
+  /** Primeiro o que está salvo no aparelho (funciona sem internet). */
+  function procurarNoAparelho(codigo) {
+    const naLista = encontrarPorCodigo(estado.itens, codigo);
+    if (naLista) {
+      mostrarItemDaLista(naLista);
+      return {};
+    }
+
+    codigoAtual = codigo;
+    nomeDoCodigo = '';
+    const comprado = buscarPorCodigoNoHistorico(estado.registros, codigo);
+    if (!comprado) return null;
+
+    formItem.preencherProduto(comprado);
+    preenchidoPeloCodigo = true;
+    nomeDoCodigo = comprado.nome;
+    if (comprando()) formItem.focar('preco');
+    return { aviso: { titulo: 'Produto conhecido', texto: 'Dados da sua última compra. Confira.' } };
   }
 
   /* ---------- Ações das linhas ---------- */
@@ -287,6 +383,8 @@ export function iniciarAbaLista() {
   /* ---------- Renderização ---------- */
   let faseAnterior = null;
 
+  let registrosDesenhados = null;
+
   function renderizar() {
     const emCompra = comprando();
     const indiceHistorico = indiceDoHistorico(estado.registros);
@@ -349,11 +447,16 @@ export function iniciarAbaLista() {
       sugestoesFrequentes(estado.registros).filter((sugestao) => !naLista.has(chaveDoItem(sugestao))),
       adicionarSugestao,
     );
-    renderizarComparativo(elementos.comparativo, comparativoMensal(estado.registros));
-    renderizarHistorico(elementos.historico, elementos.contadorHistorico, estado.registros, {
-      copiar: (id) => reaproveitar.abrir(id),
-      excluir: excluirRegistro,
-    });
+    // Histórico e comparativo só dependem de estado.registros (substituído, nunca alterado no lugar):
+    // se a referência é a mesma, redesenhar centenas de compras a cada toque na lista seria desperdício.
+    if (estado.registros !== registrosDesenhados) {
+      registrosDesenhados = estado.registros;
+      renderizarComparativo(elementos.comparativo, comparativoMensal(estado.registros));
+      renderizarHistorico(elementos.historico, elementos.contadorHistorico, estado.registros, {
+        copiar: (id) => reaproveitar.abrir(id),
+        excluir: excluirRegistro,
+      });
+    }
 
     if (faseAnterior !== emCompra) {
       manterTelaLigada(emCompra);
@@ -364,12 +467,45 @@ export function iniciarAbaLista() {
   /* ---------- Inicialização ---------- */
   const formItem = iniciarFormItem({
     formulario: elementos.formItem,
-    aoAdicionar: tentarAdicionar,
-    aoDigitar: () => ocultarAvisoDuplicado(elementos.avisoDuplicado),
+    aoAdicionar: (dados) => tentarAdicionar(codigoAtual && mesmoProduto(nomeDoCodigo, dados.nome) ? { ...dados, codigo: codigoAtual } : dados),
+    aoDigitar() {
+      ocultarAvisoDuplicado(elementos.avisoDuplicado);
+      // Apagar o nome é começar outro item: o código lido não vale mais.
+      if (!elementos.formItem.elements.nome.value.trim() && codigoAtual) {
+        codigoAtual = '';
+        leitor.cancelar();
+      }
+    },
     buscarSugestao: (texto) => buscarSugestao(itensConhecidos(estado.registros), texto),
     // A lista atual vem por último: o que a pessoa classificou há pouco vale mais que o histórico antigo.
     buscarCategoria: (texto) => buscarCategoria([...itensConhecidos(estado.registros), ...estado.itens], texto),
   });
+
+  // Se o formulário foi preenchido por um código, a próxima busca começa com esses campos vazios,
+  // para um "não encontrado" não deixar o produto anterior na tela.
+  let preenchidoPeloCodigo = false;
+  const leitor = iniciarLeitorCodigo({
+    botao: $('#abrir-codigo'),
+    dialog: $('#sheet-codigo'),
+    dialogCamera: $('#tela-camera'),
+    aviso: $('#aviso-codigo'),
+    aoComecar() {
+      ocultarAvisoDuplicado(elementos.avisoDuplicado);
+      if (preenchidoPeloCodigo) formItem.limparProduto();
+      preenchidoPeloCodigo = false;
+      codigoAtual = '';
+    },
+    procurarNoAparelho,
+    aoTerminar(resultado, produto) {
+      if (resultado !== RESULTADOS.ENCONTRADO) return formItem.focar('nome');
+      formItem.preencherProduto(produto);
+      preenchidoPeloCodigo = true;
+      nomeDoCodigo = produto.nome;
+      if (!produto.nome) formItem.focar('nome');
+      else if (comprando()) formItem.focar('preco');
+    },
+  });
+  elementos.formItem.addEventListener('input', () => leitor.desistirDaBusca());
 
   const sheetMercado = iniciarSheetMercado({
     dialog: $('#sheet-mercado'),
@@ -385,6 +521,9 @@ export function iniciarAbaLista() {
 
   configurarFechamento(sheetAdicionar);
   sheetAdicionar.addEventListener('close', devolverFormulario);
+
+  configurarFechamento(sheetCarrinho);
+  $('#carrinho-somar').addEventListener('click', somarMaisUm);
 
   const sheetFinalizar = iniciarSheetFinalizar({ dialog: $('#sheet-finalizar'), aoConfirmar: finalizarCompra });
 

@@ -69,6 +69,12 @@ export function reinserirNaPosicao(lista, elemento, indice) {
 /** Procura na lista um item igual (mesmo nome e marca) ao que está sendo adicionado. */
 export const encontrarDuplicado = (itens, novo) => itens.find((item) => chaveDoItem(item) === chaveDoItem(novo));
 
+/** Item da lista com o mesmo código de barras. O que ainda falta pegar vem primeiro, depois o do carrinho. */
+export function encontrarPorCodigo(itens, codigo) {
+  const iguais = itens.filter((item) => item.codigo === codigo);
+  return iguais.find((item) => !estaNoCarrinho(item) && !estaEmCasa(item)) ?? iguais.find(estaNoCarrinho) ?? iguais[0] ?? null;
+}
+
 /** Soma quantidade a um item existente (na compra, se já estiver no carrinho). */
 export function somarQuantidade(item, quantidade) {
   return estaNoCarrinho(item)

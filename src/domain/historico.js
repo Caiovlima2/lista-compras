@@ -4,7 +4,7 @@ import { chaveDoItem } from './item.js';
 
 /** Monta o registro da compra a partir dos itens que foram para o carrinho. */
 export function criarRegistroHistorico(itensNoCarrinho, { mercado, inicio, economia, agora = new Date() }) {
-  const itens = itensNoCarrinho.map(({ id, nome, marca, peso, unidade, categoria, preco: estimado, compra }) => ({
+  const itens = itensNoCarrinho.map(({ id, nome, marca, peso, unidade, categoria, codigo, preco: estimado, compra }) => ({
     id,
     nome,
     marca,
@@ -14,6 +14,7 @@ export function criarRegistroHistorico(itensNoCarrinho, { mercado, inicio, econo
     preco: compra.preco,
     quantidade: compra.quantidade,
     precoEstimado: estimado,
+    ...(codigo ? { codigo } : {}),
   }));
 
   return {
@@ -89,6 +90,15 @@ export function listarItensConhecidos(registros) {
     itens.forEach((item) => conhecidos.set(chaveDoItem(item), item));
   });
   return [...conhecidos.values()];
+}
+
+/** Dados da compra mais recente de um código de barras (null se nunca foi comprado). */
+export function buscarPorCodigoNoHistorico(registros, codigo) {
+  for (const { itens } of ordenarRegistrosRecentes(registros)) {
+    const item = itens.find((atual) => atual.codigo === codigo);
+    if (item) return item;
+  }
+  return null;
 }
 
 /** Melhor produto conhecido para o texto digitado (começa com o texto, ou contém). */

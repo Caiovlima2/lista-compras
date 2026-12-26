@@ -9,8 +9,9 @@ import { gerarId } from '../utils/id.js';
  * - categoria: opcional ('' = sem categoria)
  * - origem: de onde veio ({ tipo, nome } do evento), ou null quando foi digitado
  * - jaTenho: true = já existe em casa; fica na lista, mas fora do total e do modo mercado
+ * - codigo: código de barras, só quando o item veio de um escaneamento
  */
-export function criarItem({ nome, marca = '', preco = null, peso = null, unidade = UNIDADE_PADRAO, quantidade = 1, categoria = '' }) {
+export function criarItem({ nome, marca = '', preco = null, peso = null, unidade = UNIDADE_PADRAO, quantidade = 1, categoria = '', codigo = '' }) {
   return {
     id: gerarId(),
     nome: nome.trim(),
@@ -23,6 +24,7 @@ export function criarItem({ nome, marca = '', preco = null, peso = null, unidade
     jaTenho: false,
     origem: null,
     compra: null,
+    ...(codigo ? { codigo } : {}),
   };
 }
 

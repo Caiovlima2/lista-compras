@@ -64,6 +64,12 @@
           </div>
 
           <form id="form-item" class="space-y-3" autocomplete="off">
+            <button id="abrir-codigo" type="button" class="btn btn-tonal hidden w-full">
+              <span class="material-symbols-outlined">barcode_scanner</span>
+              Escanear código de barras
+            </button>
+            <div id="aviso-codigo"></div>
+
             <div>
               <label class="rotulo" for="nome">Item</label>
               <input class="campo" id="nome" name="nome" required placeholder="Ex.: Arroz" enterkeyhint="next" />
@@ -270,6 +276,71 @@
           </button>
         </div>
         <div id="slot-form"></div>
+      </div>
+    </dialog>
+
+    <!-- Tela da câmera (leitura do código de barras) -->
+    <dialog id="tela-camera" class="m-0 h-dvh max-h-none w-screen max-w-none flex-col border-0 bg-black p-0 text-white open:flex">
+      <div class="flex justify-between gap-3 p-4">
+        <button id="camera-lanterna" type="button" class="btn hidden border border-white aria-pressed:bg-white aria-pressed:text-black">
+          <span class="material-symbols-outlined">flashlight_on</span>
+          Lanterna
+        </button>
+        <button type="button" data-fechar class="btn ml-auto border border-white">
+          <span class="material-symbols-outlined">close</span>
+          Fechar
+        </button>
+      </div>
+
+      <div id="camera-area" class="relative min-h-0 flex-1 overflow-hidden">
+        <video class="size-full object-cover" muted playsinline></video>
+        <div class="pointer-events-none absolute inset-0 flex flex-col items-center justify-center gap-4 px-6 text-center">
+          <div class="h-40 w-full max-w-xs rounded-xl border-4 border-primary-fixed"></div>
+          <p class="rounded-md bg-black/70 px-3 py-2 text-headline-sm">Aponte para o código de barras</p>
+          <p id="camera-dica" class="invisible rounded-md bg-black/70 px-3 py-2 text-body-md" role="status">Não está lendo? Digite o número.</p>
+        </div>
+      </div>
+
+      <div id="camera-erro" class="hidden flex-1 content-center px-6 text-center" role="alert">
+        <p data-titulo class="mb-3 text-headline-md"></p>
+        <p data-texto class="text-body-lg"></p>
+      </div>
+
+      <div class="p-4 pb-8">
+        <button id="camera-digitar" type="button" class="btn btn-tonal w-full">Digitar o número</button>
+      </div>
+    </dialog>
+
+    <!-- Sheet: digitar o código de barras -->
+    <dialog id="sheet-codigo" class="sheet">
+      <form id="form-codigo" class="space-y-4 p-5" autocomplete="off" novalidate>
+        <div class="mx-auto h-1.5 w-10 rounded-full bg-outline-variant"></div>
+        <div class="flex items-center justify-between">
+          <h2 class="text-headline-md">Digitar o código</h2>
+          <button type="button" data-fechar class="btn btn-ghost -mr-2 size-12 min-h-0 p-0" aria-label="Fechar">
+            <span class="material-symbols-outlined">close</span>
+          </button>
+        </div>
+        <div>
+          <label class="rotulo" for="codigo">Número do código de barras</label>
+          <input class="campo" id="codigo" name="codigo" inputmode="numeric" enterkeyhint="search" />
+          <p id="erro-codigo" class="mt-1 min-h-5 text-label-lg text-error" role="alert"></p>
+        </div>
+        <button type="submit" class="btn btn-primary w-full">Buscar</button>
+      </form>
+    </dialog>
+
+    <!-- Sheet: o código lido já está no carrinho -->
+    <dialog id="sheet-carrinho" class="sheet">
+      <div class="space-y-3 p-5">
+        <div class="mx-auto h-1.5 w-10 rounded-full bg-outline-variant"></div>
+        <h2 class="text-headline-md">Já está no carrinho</h2>
+        <div class="rounded-lg border border-secondary-container bg-secondary-container/40 p-3">
+          <p id="carrinho-nome" class="text-label-lg [overflow-wrap:anywhere]"></p>
+          <p class="text-body-sm text-on-surface-variant">Deseja somar mais um?</p>
+        </div>
+        <button type="button" id="carrinho-somar" class="btn btn-primary w-full"></button>
+        <button type="button" data-fechar class="btn btn-tonal w-full">Não somar</button>
       </div>
     </dialog>
 

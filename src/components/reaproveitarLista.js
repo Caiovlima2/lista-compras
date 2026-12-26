@@ -35,6 +35,7 @@ export function iniciarReaproveitarLista({ dialog, obterRegistros, aoConfirmar }
         peso: item.peso,
         unidade: item.unidade,
         categoria: item.categoria ?? '',
+        codigo: item.codigo,
         preco: lerNumero(preco.value),
         quantidade: quantidade.ler(),
       }),

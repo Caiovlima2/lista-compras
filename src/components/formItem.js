@@ -135,8 +135,36 @@ export function iniciarFormItem({ formulario, aoAdicionar, aoDigitar, buscarSuge
     aoAdicionar(dados);
   });
 
+  // Dados vindos do código de barras: só o que descreve o produto. Preço e quantidade são da pessoa.
+  function preencherProduto({ nome, marca = '', peso, unidade, categoria = '' }) {
+    campos.nome.value = nome;
+    campos.marca.value = marca;
+    campos.peso.value = peso ? String(peso).replace('.', ',') : '';
+    campos.unidade.value = unidade;
+    maisDetalhes.open = Boolean(marca || peso);
+    categoriaManual = false;
+    if (categoria) {
+      categoriaAutomatica = categoria;
+      selecionarChip(containerCategorias, categoria);
+    } else {
+      sugerirCategoria();
+    }
+    atualizarPrevia();
+    atualizarSugestao();
+  }
+
   return {
     preencher,
+    preencherProduto,
+
+    /** Apaga os dados de produto (ex.: antes de buscar outro código). */
+    limparProduto() {
+      preencherProduto({ nome: '', marca: '', peso: null, unidade: UNIDADES[0] });
+    },
+
+    focar(campo) {
+      campos[campo].focus();
+    },
 
     limpar() {
       formulario.reset();

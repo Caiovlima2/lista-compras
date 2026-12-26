@@ -83,7 +83,7 @@ export function criarLinhaPlanejamento(item, { custoBeneficio, melhorPreco, acoe
 
   return criarElemento(
     'li',
-    { classe: `card space-y-2 p-3 pl-4 ${estaEmCasa(item) ? 'opacity-75' : ''}` },
+    { classe: `card space-y-2 p-3 pl-4 ${estaEmCasa(item) ? 'opacity-75' : ''}`, atributos: { 'data-item-id': item.id } },
     criarElemento(
       'div',
       { classe: 'flex items-start gap-3' },
