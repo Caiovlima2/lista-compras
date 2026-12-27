@@ -84,7 +84,7 @@ export function iniciarLeitorCodigo({ botao, dialog, dialogCamera, aviso, aoCome
   const camera = iniciarCamera({ dialog: dialogCamera, aoLer: buscar, aoDigitar: digitar });
   let temCamera = false;
 
-  // Sem leitor no aparelho (iPhone, por exemplo) o botão não aparece.
+  // Sem acesso à câmera o botão não aparece.
   // Em desenvolvimento ele aparece assim mesmo, para testar a busca no computador.
   leitorDisponivel().then((disponivel) => {
     temCamera = disponivel;

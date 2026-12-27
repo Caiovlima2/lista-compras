@@ -12,21 +12,36 @@ const ERROS = {
     titulo: 'A câmera está bloqueada',
     texto: 'Libere a câmera nas configurações do navegador, ou digite o número que fica embaixo das barras.',
   },
+  semLeitor: {
+    titulo: 'Não deu para carregar o leitor',
+    texto: 'Confira a internet e abra o app de novo, ou digite o número que fica embaixo das barras.',
+  },
   indisponivel: {
     titulo: 'Não deu para abrir a câmera',
     texto: 'Feche outros apps que usam a câmera, ou digite o número que fica embaixo das barras.',
   },
 };
 
-/** O leitor nativo existe no Chrome para Android e no Samsung Internet; no iPhone, não. */
+/** Basta ter câmera: onde não há leitor nativo (iPhone), o app usa o dele. */
 export async function leitorDisponivel() {
-  if (!('BarcodeDetector' in window) || !navigator.mediaDevices?.getUserMedia) return false;
+  return Boolean(navigator.mediaDevices?.getUserMedia) && typeof WebAssembly === 'object';
+}
+
+/** O leitor nativo existe no Chrome para Android e no Samsung Internet. */
+async function temLeitorNativo() {
+  if (!('BarcodeDetector' in window)) return false;
   try {
     const suportados = await window.BarcodeDetector.getSupportedFormats();
     return suportados.includes('ean_13');
   } catch {
     return false;
   }
+}
+
+async function criarDetector() {
+  if (await temLeitorNativo()) return new window.BarcodeDetector({ formats: FORMATOS });
+  const { criarLeitorAlternativo } = await import('./leitorAlternativo.js');
+  return criarLeitorAlternativo(FORMATOS);
 }
 
 /**
@@ -106,6 +121,9 @@ export function iniciarCamera({ dialog, aoLer, aoDigitar }) {
     lanternaLigada = false;
     lanterna.setAttribute('aria-pressed', 'false');
 
+    // Carrega junto com a câmera. A falha é tratada depois, sem esconder um erro de permissão.
+    const carregando = criarDetector().catch(() => null);
+
     try {
       const novoFluxo = await navigator.mediaDevices.getUserMedia({ video: VIDEO, audio: false });
       if (atual !== sessao) {
@@ -120,8 +138,14 @@ export function iniciarCamera({ dialog, aoLer, aoDigitar }) {
       if (atual !== sessao) return;
 
       lanterna.classList.toggle('hidden', !fluxo.getVideoTracks()[0].getCapabilities?.().torch);
+      const detector = await carregando;
+      if (atual !== sessao) return;
+      if (!detector) {
+        mostrarErro(ERROS.semLeitor);
+        return;
+      }
       relogioDica = setTimeout(() => dica.classList.remove('invisible'), TEMPO_PARA_SUGERIR_DIGITAR);
-      ler(new window.BarcodeDetector({ formats: FORMATOS }), atual);
+      ler(detector, atual);
     } catch (falha) {
       if (atual !== sessao) return;
       mostrarErro(falha?.name === 'NotAllowedError' ? ERROS.bloqueada : ERROS.indisponivel);

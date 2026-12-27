@@ -50,3 +50,9 @@ Cada etapa: `npm run build` e teste manual. Sem push sem aprovação (o push pub
 
 ## Aprovação do PM
 1. Enviar o número do código à Open Food Facts: aprovado em 26/12/2026, ao mandar começar o desenvolvimento.
+
+## iPhone (27/12/2026, aprovado pelo PM)
+- Substitui o "só Android" acima. Onde não há `BarcodeDetector`, o app carrega a biblioteca `barcode-detector` (ZXing em WebAssembly, licença MIT). O Android segue com o leitor nativo.
+- O arquivo do leitor (cerca de 400 KB comprimido) é publicado junto com o app. A imagem não sai do aparelho.
+- O service worker guarda esse arquivo em todos os aparelhos, inclusive Android. Evitar isso exige mudar `vite.config.js`.
+- Testado aqui no Chromium sem o leitor nativo, lendo um EAN-13 numa câmera simulada. Não testado em iPhone nem no Safari.

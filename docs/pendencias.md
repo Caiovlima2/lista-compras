@@ -14,5 +14,5 @@ Criada em 26/12/2026, a pedido do PM. Nada daqui será feito sem decisão dele.
 | 6 | Trocar o nome depois do scan | O código só fica no item se o nome salvo tiver pelo menos uma palavra do nome que veio do código. Trocar "Feijão carioca" por "Feijão preto" ainda mantém o código. Em "não encontrado", vale o que a pessoa digitar. Não há como tirar o código pela edição. | Confirmar a regra |
 | 7 | Mostrar o preço anterior ao escanear | Deixado para depois no design. | Pensar |
 | 8 | Testes automáticos (Vitest) | O projeto não tem testes. | Aprovar dependência nova |
-| 9 | Câmera no iPhone | Fora desta versão. | Decidir no futuro |
+| 9 | Câmera no iPhone | Feita em 27/12/2026 com a biblioteca `barcode-detector`. Falta o teste num iPhone de verdade. | Teste do usuário com iPhone |
 | 10 | Outra fonte de produtos (Cosmos, paga) | Só se a Open Food Facts encontrar pouco no teste dos cerca de 30 produtos. | Resultado do teste |
